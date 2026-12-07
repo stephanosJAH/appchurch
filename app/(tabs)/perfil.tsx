@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { ReactNode, useMemo } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Alert, Image, Pressable, ScrollView, View } from "react-native";
 import { AppBar } from "../../components/AppBar";
 import { EliminarCuentaButton } from "../../components/EliminarCuenta";
 import { FotoMinisterio } from "../../components/FotoMinisterio";
@@ -19,6 +19,7 @@ import {
 } from "../../lib/queries/ministerios";
 import { useParticipaciones } from "../../lib/queries/participaciones";
 import { useReunionesMes } from "../../lib/queries/reuniones";
+import { abrirAdjunto } from "../../lib/storage";
 import { colors } from "../../lib/theme";
 
 // `inicio` reemplaza al ícono cuando la fila lleva su propia imagen (la foto
@@ -321,6 +322,22 @@ export default function Perfil() {
         <View className="mt-3">
           <EliminarCuentaButton />
         </View>
+
+        {/* Crédito del desarrollador. URL fija y https, pero igual pasa por
+            abrirAdjunto() como todo Linking de la app. */}
+        <Pressable
+          onPress={() => abrirAdjunto("https://upampi.com")}
+          className="mt-8 flex-row items-center justify-center gap-1.5 self-center active:opacity-70"
+          accessibilityRole="link"
+          accessibilityLabel="Desarrollado por UPAMPI"
+        >
+          <Muted>Desarrollado por</Muted>
+          <Image
+            source={require("../../assets/upampi-logo.png")}
+            style={{ width: 16, height: 16, borderRadius: 4 }}
+          />
+          <Muted>UPAMPI</Muted>
+        </Pressable>
       </ScrollView>
     </Screen>
   );
