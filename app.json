@@ -41,6 +41,15 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-pda.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "backgroundColor": "#5A7299"
+        }
       ]
     ],
     "experiments": {
