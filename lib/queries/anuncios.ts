@@ -91,8 +91,18 @@ export function useBorrarAnuncio() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("anuncios").delete().eq("id", id);
+      // Un DELETE que la RLS no deja pasar no da error: borra 0 filas y vuelve
+      // "ok". Sin el `.select()` no hay cómo distinguirlo de un borrado real,
+      // y el anuncio reaparece en el feed con el refetch.
+      const { data, error } = await supabase
+        .from("anuncios")
+        .delete()
+        .eq("id", id)
+        .select("id");
       if (error) throw error;
+      if (!data?.length) {
+        throw new Error("No se pudo borrar el anuncio: no tenés permiso o ya no existe.");
+      }
     },
     onSuccess: () => invalidarAnuncios(qc),
   });

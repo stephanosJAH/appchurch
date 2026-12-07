@@ -74,7 +74,9 @@ export function useUpsertActividad() {
       return data as Actividad;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: actividadesKeys.all });
+      // refetchType "all": refresca también el feed y el calendario, montados
+      // en segundo plano (igual que en eventos.ts).
+      qc.invalidateQueries({ queryKey: actividadesKeys.all, refetchType: "all" });
     },
   });
 }
@@ -86,6 +88,6 @@ export function useDeleteActividad() {
       const { error } = await supabase.from("actividades").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: actividadesKeys.all }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: actividadesKeys.all, refetchType: "all" }),
   });
 }

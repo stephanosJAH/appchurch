@@ -73,8 +73,11 @@ export function useUpsertEvento() {
       if (error) throw error;
       return data as Evento;
     },
+    // refetchType "all": el feed de Inicio, el Calendario y Eventos quedan
+    // montados en segundo plano mientras se edita en admin, y con el default
+    // ("active") seguían mostrando la lista vieja hasta reiniciar la app.
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: eventosKeys.all });
+      qc.invalidateQueries({ queryKey: eventosKeys.all, refetchType: "all" });
     },
   });
 }
@@ -86,6 +89,6 @@ export function useDeleteEvento() {
       const { error } = await supabase.from("eventos").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: eventosKeys.all }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: eventosKeys.all, refetchType: "all" }),
   });
 }

@@ -254,7 +254,15 @@ export default function Anuncios() {
   const confirmarBorrado = (a: Anuncio) => {
     Alert.alert("Borrar anuncio", `¿Borrar «${a.titulo}»? No se puede deshacer.`, [
       { text: "Cancelar", style: "cancel" },
-      { text: "Borrar", style: "destructive", onPress: () => borrar.mutate(a.id) },
+      {
+        text: "Borrar",
+        style: "destructive",
+        onPress: () =>
+          borrar.mutate(a.id, {
+            onError: (e: any) =>
+              Alert.alert("Error", e.message ?? "No se pudo borrar el anuncio."),
+          }),
+      },
     ]);
   };
 
