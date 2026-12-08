@@ -26,7 +26,12 @@ import {
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  SafeAreaInsetsContext,
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { BarraNavegacion } from "../components/BarraNavegacion";
 import { Body, Button, Screen } from "../components/ui";
 import { AuthProvider, useAuth } from "../lib/auth";
 import { attachQueryLogger } from "../lib/query-logger";
@@ -96,6 +101,8 @@ function AuthGate() {
   const segments = useSegments();
   const router = useRouter();
 
+  const insets = useSafeAreaInsets();
+
   const esPendiente = !!session && profile?.rol === "pendiente";
 
   useEffect(() => {
@@ -123,7 +130,11 @@ function AuthGate() {
   // pantalla equivocada por un instante.
   if (session && !profile) return <Loader />;
 
-  return (
+  // La barra de pestañas va en todas las pantallas con sesión activa, no solo
+  // en `(tabs)`: ver `components/BarraNavegacion.tsx`.
+  const conBarra = !!session && !esPendiente && segments[0] !== "(auth)" && segments[0] !== "pendiente";
+
+  const stack = (
     <Stack
       screenOptions={{
         // Blanco, no crema: el header continúa el arranque del degradado de
@@ -164,6 +175,19 @@ function AuthGate() {
       <Stack.Screen name="miembro/[id]" options={{ title: "Miembro" }} />
       <Stack.Screen name="admin" options={{ headerShown: false }} />
     </Stack>
+  );
+
+  // Mismo árbol con o sin barra: cambiar la forma remontaría el navegador
+  // (y perdería su estado) justo al iniciar sesión.
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {/* Con barra, el borde inferior del dispositivo lo cubre ella: las
+          pantallas no deben sumar `insets.bottom` otra vez (FABs, listas). */}
+      <SafeAreaInsetsContext.Provider value={conBarra ? { ...insets, bottom: 0 } : insets}>
+        <View style={{ flex: 1 }}>{stack}</View>
+      </SafeAreaInsetsContext.Provider>
+      {conBarra ? <BarraNavegacion /> : null}
+    </View>
   );
 }
 

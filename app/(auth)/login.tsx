@@ -117,7 +117,7 @@ export default function Login() {
                 resizeMode="cover"
               />
             </View>
-            <Display className="text-center">pdapp familia</Display>
+            <Display className="text-center">PDA APP</Display>
             <Body className="mt-1 text-center">
               Nuestro espacio digital
             </Body>
