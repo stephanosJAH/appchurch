@@ -33,11 +33,36 @@ export async function elegirAdjunto(): Promise<AdjuntoLocal | null> {
 // difusión). Para que la URL no sea adivinable/enumerable, el nombre se genera
 // con un UUID v4 (128 bits de entropía) en vez de timestamp + 6 chars base36
 // (~31 bits) — hallazgo de seguridad #5.
+//
+// Con `ministerioId` (actividad o evento de un ministerio, 0044) va a
+// `ministerios/<id>/`: esa carpeta es la única donde un líder puede escribir
+// (0033), y la base exige que el flyer de algo de un ministerio viva ahí.
 export async function subirAdjunto(
-  file: AdjuntoLocal
+  file: AdjuntoLocal,
+  ministerioId?: string | null
 ): Promise<{ url: string; tipo: AdjuntoTipo }> {
-  const path = `${Crypto.randomUUID()}.${extensionDe(file.name, file.tipo === "pdf" ? "pdf" : "jpg")}`;
+  const nombre = `${Crypto.randomUUID()}.${extensionDe(file.name, file.tipo === "pdf" ? "pdf" : "jpg")}`;
+  const path = ministerioId ? `ministerios/${ministerioId}/${nombre}` : nombre;
   return { url: await subirAlBucket(path, file.uri, file.mimeType), tipo: file.tipo };
+}
+
+// Una actividad o evento que cambia de ministerio (0045) tiene que llevarse el
+// flyer a la carpeta del alcance nuevo: la base exige que viva ahí. Se baja de
+// la URL pública y se sube con nombre nuevo; el archivo viejo queda (puede
+// fallar borrarlo si quien edita no gestiona la carpeta de origen, y no
+// estorba). Solo acepta URLs de nuestro bucket.
+export async function moverAdjunto(
+  url: string,
+  tipo: AdjuntoTipo,
+  ministerioId: string | null
+): Promise<string> {
+  const path = url.split("/object/public/adjuntos/")[1];
+  if (!/^https:\/\//i.test(url) || !path) throw new Error("El adjunto guardado no es válido.");
+  const ext = extensionDe(path, tipo === "pdf" ? "pdf" : "jpg");
+  const mime = tipo === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+  const nombre = `${Crypto.randomUUID()}.${ext}`;
+  const destino = ministerioId ? `ministerios/${ministerioId}/${nombre}` : nombre;
+  return subirAlBucket(destino, url, mime);
 }
 
 // Sanitiza la extensión (viene del nombre elegido por el usuario): evita
@@ -164,8 +189,8 @@ export function urlFotoPerfil(path: string | null | undefined): string | null {
 }
 
 // Abre el adjunto validando el esquema. Defensa en profundidad (hallazgo #6):
-// aunque hoy solo un admin escribe `adjunto_url` (policy ev_write), no confiamos
-// en el valor guardado. Solo se permite https:// — así no se disparan esquemas
+// `adjunto_url` lo escriben el admin y los líderes de ministerio, y aunque la
+// base lo acota al bucket propio (0044), no confiamos en el valor guardado. Solo se permite https:// — así no se disparan esquemas
 // peligrosos como javascript:, file:// o intent://.
 export async function abrirAdjunto(url: string | null | undefined): Promise<void> {
   if (!url || !/^https:\/\//i.test(url)) {

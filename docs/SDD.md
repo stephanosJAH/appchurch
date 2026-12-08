@@ -220,6 +220,8 @@ app/                          Rutas (expo-router, file-based)
   miembro/[id].tsx            Ficha de una persona del padrón
   actividad/[id].tsx          Detalle de evento único
   actividad-semanal/[id].tsx  Detalle de actividad recurrente
+  actividad/editar.tsx, actividad-semanal/editar.tsx
+                              Alta/edición (admin y líderes de ministerio, 0044)
   admin/                      ABM completo (guard de cliente + RLS)
 components/
   ui.tsx                      Primitivos del design system
@@ -411,6 +413,12 @@ Ambas admiten un adjunto (`adjunto_url` + `adjunto_tipo ∈ {imagen, pdf}`) en e
 bucket público `adjuntos`, y una `descripcion` con **marcas tipo markdown** (§6.5).
 `actividades.dias_semana` es un `smallint[]` con dos checks: no vacío y contenido
 en `0..6`.
+
+Desde `0044` las dos son **de la iglesia o de un ministerio**: `ministerio_id`
+(null = general; después del alta solo lo cambia el admin, 0045) y `audiencia` (`iglesia` /
+`integrantes`). Las escribe el admin o cualquier líder del ministerio dueño; la
+actividad solo la borra el admin. Detalle en
+[`ACTIVIDADES-Y-EVENTOS.md`](./ACTIVIDADES-Y-EVENTOS.md#alcance-de-la-iglesia-o-de-un-ministerio-0044).
 
 ### 4.5 Vistas
 
@@ -1275,6 +1283,7 @@ un integrante, y si un líder puede sumar colíderes.
 | `reunion/nueva` (modal) · `reunion/[id]` | Líder/admin | Alta/edición y detalle |
 | `miembro/[id]` | Obrero/admin | Ficha del padrón (lectura si tiene cuenta) + notas pastorales + baja del discipulado |
 | `actividad/[id]` · `actividad-semanal/[id]` | Miembro+ | Detalle de evento / actividad |
+| `actividad/editar` · `actividad-semanal/editar` | Admin o líder de un ministerio | Alta y edición, con alcance (iglesia / ministerio + quién lo ve) |
 | `ministerio/[id]` | Miembro+ | Detalle: una pantalla, tres audiencias (ve que existe / participa / lidera) |
 | `ministerio/editar` | Líder/admin | Alta y edición. El picker de líderes es solo para admin |
 | `ministerio/integrantes` | Líder/admin | Roster: buscar en el padrón, crear ficha, dar de baja |

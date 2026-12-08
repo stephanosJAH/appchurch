@@ -283,7 +283,9 @@ iglesia). **No cuelga de ningún grupo** y **no registra ofrenda**. Ver
 | Acción | `pendiente` | `miembro` | `obrero` | `admin` |
 |---|:---:|:---:|:---:|:---:|
 | Ver eventos vigentes | ✗³ | ✓ | ✓ | ✓ |
-| Crear / editar / borrar eventos | ✗ | ✗ | ✗⁴ | ✓ |
+| Ver actividades/eventos "solo integrantes" de un ministerio (`0044`) | ✗ | Solo su gente | Solo su gente | ✓ |
+| Crear / editar / borrar eventos y actividades generales | ✗ | ✗ | ✗ | ✓ |
+| Crear / editar eventos y actividades de un ministerio | ✗ | ✗⁴ | ✗⁴ | ✓ |
 | Ver anuncios generales (toda la iglesia) | ✗ | ✓ | ✓ | ✓ |
 | Ver anuncios de un ministerio | ✗ | Solo su gente | Solo su gente | ✓ |
 | Ver anuncios "solo líderes" de un ministerio (`0038`) | ✗ | Solo sus líderes | Solo sus líderes | ✓ |
@@ -301,14 +303,18 @@ iglesia). **No cuelga de ningún grupo** y **no registra ofrenda**. Ver
 > ³ El bloqueo del `pendiente` para contenido no sensible (eventos) es a nivel de
 > **UI** (el shell muestra la pantalla de espera). El PII (miembros/directorio) sí
 > está cerrado por RLS. Un `pendiente` no llega a ninguna pantalla útil.
-> ⁴ Hoy los eventos los escribe **solo admin** (`ev_write`). Si se quiere que un
-> obrero cree eventos de su grupo (`tipo='discipulado'`), es una extensión a decidir.
+> ⁴ Igual que los anuncios (⁷), no es una cuestión de rol: los escribe
+> **cualquier líder de ese ministerio** (`gestiona_agenda_de()`, `0044`). El
+> líder borra eventos; una actividad solo la borra el admin (el líder la da de
+> baja con `activa = false`). Después del alta, el ministerio lo cambia solo el admin (0045). Que un
+> obrero cree eventos de su *discipulado* (`tipo='discipulado'`) sigue sin
+> decidir.
 
 ### Storage (archivos)
 
 | Bucket | Leer | Escribir / borrar |
 |---|---|---|
-| **`adjuntos`** (flyers de eventos, fondo de ministerios) | Público (cualquiera con la URL) | `admin`; además, los líderes de un ministerio en `ministerios/<su id>/…` (0033) |
+| **`adjuntos`** (flyers de eventos, fondo de ministerios) | Público (cualquiera con la URL) | `admin`; además, los líderes de un ministerio en `ministerios/<su id>/…` (0033) — ahí van también los flyers de sus actividades y eventos, y un check lo exige (0044) |
 | **`materiales`** (material de lección, Fase 2) | Autenticado (`miembro`+) | Dueño de la carpeta (`<uid>/…`) o `admin` |
 | **`fotos_perfil`** (foto de cada cuenta) | Público (cualquiera con la URL); listar, solo el dueño | Sube el dueño de la carpeta (`<uid>/…`) con cuenta activa; borra el dueño (0040) |
 

@@ -1,16 +1,25 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Image, ScrollView, View } from "react-native";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { ActivityIndicator, Image, Pressable, ScrollView, View } from "react-native";
 import { RichTextView } from "../../components/RichTextView";
+import { EtiquetaMinisterio } from "../../components/SelectorAlcance";
 import { Body, Button, Card, Chip, Muted, Screen, Title } from "../../components/ui";
 import { formatDiasSemana, formatHora } from "../../lib/date";
 import { colors } from "../../lib/theme";
+import { useAuth } from "../../lib/auth";
 import { useActividad } from "../../lib/queries/actividades";
+import { useSoyLiderDe } from "../../lib/queries/ministerios";
 import { abrirAdjunto } from "../../lib/storage";
 
 export default function ActividadSemanalDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { isAdmin } = useAuth();
   const { data: actividad, isLoading } = useActividad(String(id));
+  // Ver app/actividad/[id].tsx: el lápiz es para el admin o un líder del
+  // ministerio dueño; el permiso real lo aplica la RLS.
+  const { soyLider } = useSoyLiderDe(actividad?.ministerio_id ?? undefined);
+  const puedeEditar = isAdmin || soyLider;
 
   if (isLoading) {
     return (
@@ -34,6 +43,24 @@ export default function ActividadSemanalDetalle() {
 
   return (
     <Screen>
+      <Stack.Screen
+        options={{
+          headerRight: puedeEditar
+            ? () => (
+                <Pressable
+                  onPress={() =>
+                    router.push({ pathname: "/actividad-semanal/editar", params: { id: actividad.id } })
+                  }
+                  hitSlop={10}
+                  accessibilityLabel="Editar actividad"
+                  className="active:opacity-60"
+                >
+                  <Ionicons name="create-outline" size={22} color={colors.primary} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
@@ -49,8 +76,10 @@ export default function ActividadSemanalDetalle() {
           />
         ) : null}
 
-        <View className="mb-3 self-start">
+        <View className="mb-3 flex-row flex-wrap items-center gap-2.5">
           <Chip tone="success">Actividad semanal</Chip>
+          {!actividad.activa ? <Chip tone="neutral">Inactiva</Chip> : null}
+          <EtiquetaMinisterio ministerio={actividad.ministerio} audiencia={actividad.audiencia} />
         </View>
 
         <Title className="text-2xl">{actividad.titulo}</Title>

@@ -121,11 +121,21 @@ This depends on **email confirmation being OFF** in the Supabase Auth dashboard
   `registrar_reunion_ministerio`). An **optional, informative** meeting day/time
   (`dia_semana`/`hora_inicio`, `0038`) — it only seeds the default expiry of the
   ministry's announcements; it generates no calendar occurrences. A ministry
-  activity people should see on the calendar is still an `actividad`.
+  activity people should see on the calendar is an `actividad` with that
+  `ministerio_id`.
 - **`actividades`** — recurring weekly activity (e.g. "prayer meeting, Tuesdays
   8pm"), informative only, no attendance tracking. `dias_semana` is an array —
   one activity can repeat on multiple days with one shared time.
 - **`eventos`** — one-off event with a concrete start/end date.
+- Both `actividades` and `eventos` belong to the whole church or to one
+  ministerio (`0044`): `ministerio_id` (null = general; after insert only an admin can change it, `0045` trigger) +
+  `audiencia` (`iglesia` / `integrantes`, a **read** cut in RLS). Same
+  permission shape as `anuncios`: general → admin; ministerio → admin or **any**
+  of its leaders. Leaders can't delete an `actividad` (only `activa = false`).
+  Forms live outside `admin/` (`actividad/editar.tsx`,
+  `actividad-semanal/editar.tsx`) and are gated with `useAlcancesAgenda()`, not
+  `esObrero`. A ministerio's flyers must live under `adjuntos/ministerios/<id>/`
+  (check constraint) — upload with `subirAdjunto(file, ministerioId)`.
 - **`reuniones_obreros`** — the leadership body's meeting: participants + a
   **minute of what was discussed** (`resumen`, rich text). **No owning group and
   no offering** — it is not a third ledger. Admin-only, reached from Perfil →

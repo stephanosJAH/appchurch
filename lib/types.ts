@@ -294,6 +294,15 @@ export type Anuncio = {
 
 export type AdjuntoTipo = "imagen" | "pdf";
 
+// Alcance de una actividad o evento (0044): de toda la iglesia
+// (`ministerio_id` null) o de un ministerio; y, si es de un ministerio, quién
+// lo ve. "integrantes" no existe para lo general (check de la base).
+export type AudienciaAgenda = "iglesia" | "integrantes";
+
+// El ministerio dueño, embebido por PostgREST (`ministerio:ministerios(...)`).
+// Null si es general o si quien lee no puede ver el ministerio.
+export type MinisterioRef = { id: string; nombre: string; icono: string | null };
+
 export type Evento = {
   id: string;
   titulo: string;
@@ -305,6 +314,9 @@ export type Evento = {
   ubicacion: string | null;
   adjunto_url: string | null;
   adjunto_tipo: AdjuntoTipo | null;
+  ministerio_id: string | null;
+  audiencia: AudienciaAgenda;
+  ministerio?: MinisterioRef | null;
   creado_por: string | null;
   created_at: string;
 };
@@ -325,6 +337,9 @@ export type Actividad = {
   adjunto_url: string | null;
   adjunto_tipo: AdjuntoTipo | null;
   activa: boolean;
+  ministerio_id: string | null;
+  audiencia: AudienciaAgenda;
+  ministerio?: MinisterioRef | null;
   creado_por: string | null;
   created_at: string;
 };

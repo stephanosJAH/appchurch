@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from "react-native";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { RichTextView } from "../components/RichTextView";
+import { OpcionAudiencia, SelectorAlcance } from "../components/SelectorAlcance";
 import {
   Body,
   Button,
@@ -25,7 +26,7 @@ import {
   useMarcarAnunciosLeidos,
   useUpsertAnuncio,
 } from "../lib/queries/anuncios";
-import { useMisMinisterios } from "../lib/queries/ministerios";
+import { useMinisterios, useMisMinisterios } from "../lib/queries/ministerios";
 import { colors, fonts } from "../lib/theme";
 import { Anuncio, AudienciaAnuncio, TipoAnuncio } from "../lib/types";
 
@@ -45,9 +46,9 @@ import { Anuncio, AudienciaAnuncio, TipoAnuncio } from "../lib/types";
 // solo los líderes — el corte lo hace la RLS, 0038) y propone vencer el día de
 // la próxima reunión del ministerio, si tiene día cargado.
 
-const AUDIENCIAS: { id: AudienciaAnuncio; nombre: string }[] = [
-  { id: "integrantes", nombre: "Todos los integrantes" },
-  { id: "lideres", nombre: "Solo los líderes" },
+const AUDIENCIAS: OpcionAudiencia<AudienciaAnuncio>[] = [
+  { id: "integrantes", nombre: "Todos los integrantes", icono: "people-outline" },
+  { id: "lideres", nombre: "Solo los líderes", icono: "lock-closed-outline" },
 ];
 
 // Quien puede publicar y borrar este anuncio: el admin en cualquiera, y
@@ -132,6 +133,8 @@ export default function Anuncios() {
   const { profile, session, isAdmin } = useAuth();
   const { data: anuncios = [], isLoading } = useAnuncios();
   const { data: mios = [] } = useMisMinisterios();
+  // El admin publica en cualquier ministerio activo, lo lidere o no.
+  const { data: todosLosMinisterios = [] } = useMinisterios();
   const upsert = useUpsertAnuncio();
   const borrar = useBorrarAnuncio();
   const marcarLeidos = useMarcarAnunciosLeidos();
@@ -145,14 +148,18 @@ export default function Anuncios() {
   const ministeriosQueLidero = useMemo(() => lidero.map((m) => m.id), [lidero]);
   const puedePublicar = isAdmin || lidero.length > 0;
 
-  // Alcances entre los que se puede elegir al publicar: "toda la iglesia" solo
-  // para el admin, más un ministerio por cada uno que se lidera.
+  // Alcances entre los que se puede elegir al publicar: "toda la iglesia" y
+  // todos los ministerios activos para el admin; al resto, un ministerio por
+  // cada uno que lidera.
   const alcances = useMemo(
     () => [
       ...(isAdmin ? [{ id: null as string | null, nombre: "Toda la iglesia" }] : []),
-      ...lidero.map((m) => ({ id: m.id as string | null, nombre: m.nombre })),
+      ...(isAdmin ? todosLosMinisterios : lidero).map((m) => ({
+        id: m.id as string | null,
+        nombre: m.nombre,
+      })),
     ],
-    [isAdmin, lidero]
+    [isAdmin, lidero, todosLosMinisterios]
   );
 
   // Abrir la pantalla es haber leído: se corre la marca de agua una sola vez
@@ -169,6 +176,9 @@ export default function Anuncios() {
   const [editando, setEditando] = useState<Anuncio | null>(null);
   const [componiendo, setComponiendo] = useState(false);
   const [alcance, setAlcance] = useState<string | null>(null);
+  // Compositor abierto desde el detalle de un ministerio: el alcance ya viene
+  // dado y no se elige.
+  const [desdeMinisterio, setDesdeMinisterio] = useState(false);
   const [audiencia, setAudiencia] = useState<AudienciaAnuncio>("integrantes");
   const [tipo, setTipo] = useState<TipoAnuncio>("informacion");
   const [titulo, setTitulo] = useState("");
@@ -192,16 +202,18 @@ export default function Anuncios() {
   // ese ministerio.
   const preseleccion = useRef(false);
   useEffect(() => {
-    if (preseleccion.current || !ministerioId || !ministeriosQueLidero.length) return;
-    if (!ministeriosQueLidero.includes(String(ministerioId))) return;
+    if (preseleccion.current || !ministerioId) return;
+    if (!alcances.some((a) => a.id === String(ministerioId))) return;
     preseleccion.current = true;
     setAlcance(String(ministerioId));
+    setDesdeMinisterio(true);
     setComponiendo(true);
-  }, [ministerioId, ministeriosQueLidero]);
+  }, [ministerioId, alcances]);
 
   const limpiar = () => {
     setEditando(null);
     setComponiendo(false);
+    setDesdeMinisterio(false);
     setTitulo("");
     setCuerpo("");
     setTipo("informacion");
@@ -287,63 +299,20 @@ export default function Anuncios() {
         <Card className="mb-5">
           <Label className="mb-2">{editando ? "Editar anuncio" : "Nuevo anuncio"}</Label>
 
-          <Label className="mb-1.5">Destinatarios</Label>
-          <View className="mb-4 gap-2">
-            {alcances.map((op) => {
-              const sel = alcance === op.id;
-              return (
-                <Pressable
-                  key={op.id ?? "general"}
-                  onPress={() => setAlcance(op.id)}
-                  className={`rounded-lg border px-3.5 py-3 ${
-                    sel ? "border-navy bg-navy/5" : "border-black/10 bg-surface"
-                  }`}
-                >
-                  <View className="flex-row items-center gap-2.5">
-                    <Ionicons
-                      name={sel ? "radio-button-on" : "radio-button-off"}
-                      size={18}
-                      color={sel ? colors.primary : colors.outlineVariant}
-                    />
-                    <Body className="flex-1 text-ink">{op.nombre}</Body>
-                  </View>
-                  {/* Dentro del ministerio elegido: a todos o solo a los
-                      líderes. El anuncio "solo líderes" el participante no lo
-                      ve ni le suma al badge. */}
-                  {sel && op.id ? (
-                    <View className="mt-3 flex-row flex-wrap gap-2 pl-7">
-                      {AUDIENCIAS.map((au) => {
-                        const on = audiencia === au.id;
-                        return (
-                          <Pressable
-                            key={au.id}
-                            onPress={() => setAudiencia(au.id)}
-                            accessibilityRole="radio"
-                            accessibilityState={{ selected: on }}
-                            className={`flex-row items-center gap-1.5 rounded-full px-3 py-1.5 ${
-                              on ? "bg-navy" : "bg-surface-mid"
-                            }`}
-                          >
-                            <Ionicons
-                              name={au.id === "lideres" ? "lock-closed-outline" : "people-outline"}
-                              size={14}
-                              color={on ? "#fff" : colors.outline}
-                            />
-                            <Text
-                              style={{ fontFamily: fonts.sansSemibold }}
-                              className={`text-sm ${on ? "text-white" : "text-ink-variant"}`}
-                            >
-                              {au.nombre}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* Dentro del ministerio elegido: a todos o solo a los líderes. El
+              anuncio "solo líderes" el participante no lo ve ni le suma al
+              badge. */}
+          <SelectorAlcance<AudienciaAnuncio>
+            etiqueta="Destinatarios"
+            opciones={alcances}
+            alcance={alcance}
+            onAlcance={setAlcance}
+            audiencia={audiencia}
+            onAudiencia={setAudiencia}
+            audiencias={AUDIENCIAS}
+            fijo={desdeMinisterio && !editando}
+            motivoFijo="Se publica en este ministerio porque lo estás creando desde ahí."
+          />
 
           <Label className="mb-1.5">Tipo</Label>
           <View className="mb-4 flex-row flex-wrap gap-2">

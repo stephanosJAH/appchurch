@@ -158,7 +158,9 @@ function AuthGate() {
       <Stack.Screen name="ofrendas" options={{ title: "Ofrendas" }} />
       <Stack.Screen name="anuncios" options={{ title: "Anuncios" }} />
       <Stack.Screen name="actividad/[id]" options={{ title: "Evento" }} />
+      <Stack.Screen name="actividad/editar" options={{ title: "Evento" }} />
       <Stack.Screen name="actividad-semanal/[id]" options={{ title: "Actividad" }} />
+      <Stack.Screen name="actividad-semanal/editar" options={{ title: "Actividad" }} />
       <Stack.Screen name="discipulado/[id]" options={{ title: "Discipulado" }} />
       <Stack.Screen name="discipulado/editar" options={{ title: "Discipulado" }} />
       <Stack.Screen name="discipulado/discipulos" options={{ title: "Discípulos" }} />

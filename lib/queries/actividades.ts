@@ -2,12 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
 import { Actividad } from "../types";
 
+// Una actividad es de toda la iglesia o de un ministerio (0044). Qué filas
+// llegan lo decide la RLS (`act_select`), igual que en eventos.ts.
+
 export const actividadesKeys = {
   activas: ["actividades", "activas"] as const,
   admin: ["actividades", "admin"] as const,
   all: ["actividades"] as const,
   detalle: (id: string) => ["actividades", "detalle", id] as const,
+  deMinisterio: (id: string) => ["actividades", "ministerio", id] as const,
 };
+
+const SELECT = "*, ministerio:ministerios(id, nombre, icono)";
 
 // Feed de actividades vigentes (activa = true), ordenadas por hora de inicio.
 export function useActividadesActivas() {
@@ -16,7 +22,7 @@ export function useActividadesActivas() {
     queryFn: async (): Promise<Actividad[]> => {
       const { data, error } = await supabase
         .from("actividades")
-        .select("*")
+        .select(SELECT)
         .eq("activa", true)
         .order("hora_inicio");
       if (error) throw error;
@@ -32,8 +38,27 @@ export function useActividadesAdmin() {
     queryFn: async (): Promise<Actividad[]> => {
       const { data, error } = await supabase
         .from("actividades")
-        .select("*")
+        .select(SELECT)
         .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as Actividad[];
+    },
+  });
+}
+
+// Actividades de un ministerio, para la agenda de su detalle. Sin filtro de
+// `activa`: a sus líderes la RLS también les devuelve las dadas de baja, para
+// que las puedan reactivar; al resto, solo las activas.
+export function useActividadesDeMinisterio(ministerioId?: string) {
+  return useQuery({
+    queryKey: actividadesKeys.deMinisterio(ministerioId ?? ""),
+    enabled: !!ministerioId,
+    queryFn: async (): Promise<Actividad[]> => {
+      const { data, error } = await supabase
+        .from("actividades")
+        .select(SELECT)
+        .eq("ministerio_id", ministerioId!)
+        .order("hora_inicio");
       if (error) throw error;
       return data as Actividad[];
     },
@@ -48,7 +73,7 @@ export function useActividad(id: string) {
     queryFn: async (): Promise<Actividad> => {
       const { data, error } = await supabase
         .from("actividades")
-        .select("*")
+        .select(SELECT)
         .eq("id", id)
         .single();
       if (error) throw error;
@@ -57,7 +82,7 @@ export function useActividad(id: string) {
   });
 }
 
-export type ActividadInput = Omit<Actividad, "id" | "created_at" | "creado_por">;
+export type ActividadInput = Omit<Actividad, "id" | "created_at" | "creado_por" | "ministerio">;
 
 export function useUpsertActividad() {
   const qc = useQueryClient();
@@ -81,12 +106,23 @@ export function useUpsertActividad() {
   });
 }
 
+// Borrado físico: solo el admin (`act_delete`, 0044). Un líder da de baja con
+// `activa = false`.
 export function useDeleteActividad() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("actividades").delete().eq("id", id);
+      // Ver useDeleteEvento: sin el `.select()`, un DELETE frenado por la RLS
+      // parece exitoso.
+      const { data, error } = await supabase
+        .from("actividades")
+        .delete()
+        .eq("id", id)
+        .select("id");
       if (error) throw error;
+      if (!data?.length) {
+        throw new Error("No se pudo eliminar la actividad: no tenés permiso o ya no existe.");
+      }
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: actividadesKeys.all, refetchType: "all" }),
   });

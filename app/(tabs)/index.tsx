@@ -369,7 +369,7 @@ export default function Dashboard() {
                 icon="megaphone-outline"
                 title="Nueva actividad"
                 subtitle="Programar evento o reunión"
-                onPress={() => router.push("/admin/eventos")}
+                onPress={() => router.push("/actividad/editar")}
               />
             )}
             {isAdmin && (

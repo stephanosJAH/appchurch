@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
+import { EtiquetaMinisterio } from "../../components/SelectorAlcance";
 import { AppBar } from "../../components/AppBar";
 import { CumpleRow } from "../../components/Cumples";
 import { Body, Card, Chip, Label, Muted, Screen, Title } from "../../components/ui";
@@ -209,9 +210,12 @@ function EventoRow({ e, onPress }: { e: import("../../lib/types").Evento; onPres
         <View className="h-9 w-9 items-center justify-center rounded-full bg-gold-container">
           <Ionicons name="megaphone-outline" size={17} color={colors.onTertiaryContainer} />
         </View>
-        <Body className="flex-1 text-ink" numberOfLines={1}>
-          {e.titulo}
-        </Body>
+        <View className="flex-1">
+          <Body className="text-ink" numberOfLines={1}>
+            {e.titulo}
+          </Body>
+          <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} />
+        </View>
         <Ionicons name="chevron-forward" size={16} color={colors.outline} />
       </Card>
     </Pressable>
@@ -236,6 +240,7 @@ function ActividadRow({ a, onPress }: { a: import("../../lib/types").Actividad; 
             {formatHora(a.hora_inicio)}
             {a.hora_fin ? ` – ${formatHora(a.hora_fin)}` : ""}
           </Muted>
+          <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} />
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.outline} />
       </Card>

@@ -14,11 +14,13 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AgendaMinisterio } from "../../components/AgendaMinisterio";
 import { AnuncioFila } from "../../components/AnuncioFila";
 import { Dato } from "../../components/Dato";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { GrillaAsistencia } from "../../components/GrillaAsistencia";
 import { Paneles } from "../../components/Paneles";
+import { PublicacionesMinisterio } from "../../components/PublicacionesMinisterio";
 import { RichTextView } from "../../components/RichTextView";
 import {
   Avatar,
@@ -55,13 +57,15 @@ import {
 // corte NO es el rol (un líder de ministerio puede ser `miembro`):
 //
 //   * cualquier miembro activo — ve que el ministerio existe, su descripción y
-//     quiénes lo lideran. Nada más: el roster es de gestión.
+//     quiénes lo lideran, y la agenda que es para toda la iglesia (0044).
+//     Nada más: el roster es de gestión.
 //   * quien participa — suma el historial reducido (fecha, tema y presentes,
 //     sin ofrenda ni notas: el corte lo hace el RPC, no esta pantalla) y los
 //     anuncios del ministerio.
 //   * cualquier líder (o el admin) — suma el roster, el historial completo con
 //     ofrendas y los accesos de gestión. TODOS los líderes pueden lo mismo:
-//     registrar reuniones, editar las que cargó otro, tocar el roster.
+//     registrar reuniones, editar las que cargó otro, tocar el roster, y
+//     gestionar anuncios, actividades y eventos en la solapa Publicaciones.
 //
 // Quién es quién sale de `useSoyLiderDe`, que se resuelve contra el RPC
 // `mis_ministerios()` — ver docs/MINISTERIOS.md.
@@ -81,7 +85,7 @@ const SOLAPA_DE_HOJA = 28;
 const FONDO_HOJA = colors.background;
 const TARJETA = { backgroundColor: colors.surfaceContainerLowest, ...cardShadow };
 
-type Solapa = "inicio" | "integrantes" | "reuniones";
+type Solapa = "inicio" | "integrantes" | "reuniones" | "publicaciones";
 
 function labelMes(clave: string): string {
   const [y, m] = clave.split("-").map(Number);
@@ -144,9 +148,14 @@ function BarraSolapas({
               borderBottomColor: sel ? colors.tertiary : "transparent",
             }}
           >
+            {/* Con cuatro solapas (gestión) "Publicaciones" no entra a 15 px en
+                un teléfono angosto: se achica sola antes que cortarse. */}
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               style={{ fontFamily: fonts.sansSemibold }}
-              className={`text-[15px] ${sel ? "text-navy" : "text-ink-muted"}`}
+              className={`px-1 ${solapas.length > 3 ? "text-[14px]" : "text-[15px]"} ${sel ? "text-navy" : "text-ink-muted"}`}
             >
               {s.titulo}
             </Text>
@@ -396,6 +405,8 @@ export default function MinisterioDetalle() {
     const s: { id: Solapa; titulo: string }[] = [{ id: "inicio", titulo: "Inicio" }];
     if (puedeGestionar) s.push({ id: "integrantes", titulo: "Integrantes" });
     if (puedeGestionar || participo) s.push({ id: "reuniones", titulo: "Reuniones" });
+    // Anuncios, actividades y eventos del ministerio, para gestionarlos (0044).
+    if (puedeGestionar) s.push({ id: "publicaciones", titulo: "Publicaciones" });
     return s;
   }, [puedeGestionar, participo]);
   const [solapaElegida, setSolapa] = useState<Solapa>("inicio");
@@ -706,6 +717,8 @@ export default function MinisterioDetalle() {
                 </>
               )}
 
+              <AgendaMinisterio ministerioId={ministerioId} tarjeta={TARJETA} />
+
               {!participo && !puedeGestionar && (
                 <Card className="mt-6" style={TARJETA}>
                   <Muted>
@@ -848,6 +861,18 @@ export default function MinisterioDetalle() {
                 )}
               </View>
             )}
+            </View>
+          )}
+
+          {/* =================== Publicaciones =================== */}
+          {puedeGestionar && (
+            <View className="px-5">
+              <PublicacionesMinisterio
+                ministerioId={ministerioId}
+                ministerioNombre={ministerio.nombre}
+                activo={ministerio.activo !== false}
+                tarjeta={TARJETA}
+              />
             </View>
           )}
           </Paneles>

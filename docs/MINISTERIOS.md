@@ -227,10 +227,15 @@ lo creó y otra para los demás.
 | Publicar anuncios del ministerio | ✗ | ✗ | ✓ | ✓ |
 | Leer anuncios del ministerio | ✗ | ✓ | ✓ | ✓ |
 | Leer anuncios generales | ✓ | ✓ | ✓ | ✓ |
+| Crear/editar actividades y eventos del ministerio (`0044`) | ✗ | ✗ | ✓ | ✓ |
+| Borrar un evento del ministerio / una actividad | ✗ | ✗ | ✓ / ✗³ | ✓ |
+| Ver actividades y eventos del ministerio "para la iglesia" | ✓ | ✓ | ✓ | ✓ |
+| Ver los "solo integrantes" | ✗ | ✓ | ✓ | ✓ |
 
 > ¹ Fecha, tema y presentes — **sin ofrenda ni notas**, igual que
 > `reuniones_de_mi_grupo()` (`0019`). El corte va en el `returns table` del RPC,
 > no en la UI.
+> ³ La actividad la da de baja con `activa = false`; borrarla es del admin.
 > ² Único punto donde los líderes **no** son autosuficientes: quién lidera lo
 > decide el admin, igual que en `discipulados`. Es la decisión abierta #6 de
 > abajo; si se abre, es cambiar un `es_admin()` por un `or
@@ -344,11 +349,10 @@ aparece según lo que la persona realmente administra.
 
 ## Decisiones diferidas
 
-1. **Ministerios en el calendario.** Un ministerio no tiene horario propio: si se
-   junta todas las semanas, eso es una `actividad`. Queda por definir si
-   `actividades` suma un `ministerio_id` — que es exactamente el **diferido #5**
-   de `ACTIVIDADES-Y-EVENTOS.md` (audiencia) y abre el **#8** (que el líder
-   gestione las actividades de su ministerio).
+1. ~~**Ministerios en el calendario.**~~ ✅ Resuelto en `0044`: `actividades` y
+   `eventos` suman `ministerio_id` + `audiencia` (`iglesia` / `integrantes`), y
+   cualquier líder gestiona los de su ministerio. Ver "Alcance" en
+   [`ACTIVIDADES-Y-EVENTOS.md`](./ACTIVIDADES-Y-EVENTOS.md).
 2. **¿El participante ve el roster?** Hoy no: solo ve a los presentes de cada
    reunión, igual que en su discipulado. Si se abre, es una columna de
    visibilidad por ministerio, no un permiso global.

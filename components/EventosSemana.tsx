@@ -20,6 +20,7 @@ import {
   toISODate,
 } from "../lib/date";
 import { cardShadow, colors, fonts } from "../lib/theme";
+import { EtiquetaMinisterio } from "./SelectorAlcance";
 import { DIAS_SEMANA, Evento } from "../lib/types";
 import { Card, Label, Muted, SkeletonCard, Title } from "./ui";
 
@@ -96,6 +97,7 @@ function EventoSlide({
               {cuando}
             </Muted>
             <Title numberOfLines={1}>{e.titulo}</Title>
+            <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} className="mt-0.5" />
             {e.ubicacion ? (
               <View className="flex-row items-center gap-1.5">
                 <Ionicons name="location-outline" size={13} color={colors.outline} />

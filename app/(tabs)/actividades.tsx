@@ -6,11 +6,13 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Text,
   TextInput,
   View,
 } from "react-native";
 import { AppBar, TabDef } from "../../components/AppBar";
 import { Paneles } from "../../components/Paneles";
+import { EtiquetaMinisterio, useAlcancesAgenda } from "../../components/SelectorAlcance";
 import {
   Body,
   Card,
@@ -21,7 +23,6 @@ import {
   Screen,
   Title,
 } from "../../components/ui";
-import { useAuth } from "../../lib/auth";
 import { formatDiasSemana, formatFechaLarga, formatHora, formatRangoFechas, mismoDia, proximaOcurrencia } from "../../lib/date";
 import { aTextoPlano } from "../../lib/richText";
 import { colors, fonts } from "../../lib/theme";
@@ -90,6 +91,7 @@ function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
               <Ionicons name="chevron-forward" size={16} color={colors.outline} />
             </View>
             <Title numberOfLines={2}>{a.titulo}</Title>
+            <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} className="mt-1" />
           </View>
         </View>
         <View className="mt-2 flex-row items-center gap-1.5">
@@ -125,7 +127,11 @@ function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
           ) : null}
           <View className="flex-1">
             <View className="mb-1 flex-row items-start justify-between">
-              <Chip tone={TONE[e.tipo] ?? "neutral"}>{e.tipo}</Chip>
+              {/* El alcance siempre; el tipo, solo en lo de la iglesia y si no es "general". */}
+              <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} className="flex-1" />
+              {!e.ministerio && e.tipo !== "general" ? (
+                <Chip tone={TONE[e.tipo] ?? "neutral"}>{e.tipo}</Chip>
+              ) : null}
               <Ionicons name="chevron-forward" size={16} color={colors.outline} />
             </View>
             <Title numberOfLines={2}>{e.titulo}</Title>
@@ -155,14 +161,84 @@ function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
   );
 }
 
+/* ============================ Filtro por ministerio ============================ */
+
+// "Todo / Iglesia / <ministerio>…": solo los ministerios que tienen algo en la
+// lista, así no se ofrece un filtro que daría vacío. Se dibuja solo si hay al
+// menos uno.
+type FiltroAgenda = "todo" | "iglesia" | string;
+
+function FiltroMinisterio({
+  opciones,
+  valor,
+  onCambiar,
+}: {
+  opciones: { id: string; nombre: string }[];
+  valor: FiltroAgenda;
+  onCambiar: (v: FiltroAgenda) => void;
+}) {
+  if (!opciones.length) return null;
+  const items = [
+    { id: "todo", nombre: "Todo" },
+    { id: "iglesia", nombre: "Iglesia" },
+    ...opciones,
+  ];
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      className="-mx-4 mb-4"
+      contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+    >
+      {items.map((it) => {
+        const on = valor === it.id;
+        return (
+          <Pressable
+            key={it.id}
+            onPress={() => onCambiar(it.id)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            className={`rounded-full px-3.5 py-1.5 active:opacity-80 ${on ? "bg-navy" : "bg-surface-mid"}`}
+          >
+            <Text
+              style={{ fontFamily: fonts.sansSemibold }}
+              className={`text-sm ${on ? "text-white" : "text-ink-variant"}`}
+            >
+              {it.nombre}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function pasaFiltro(ministerioId: string | null, filtro: FiltroAgenda): boolean {
+  if (filtro === "todo") return true;
+  if (filtro === "iglesia") return !ministerioId;
+  return ministerioId === filtro;
+}
+
 export default function Actividades() {
   const router = useRouter();
-  const { isAdmin } = useAuth();
+  // Publican el admin y los líderes de ministerio (que pueden ser `miembro`):
+  // el gate es `useAlcancesAgenda`, no el rol (0044).
+  const { puedePublicar } = useAlcancesAgenda();
   const eventosQ = useEventosVigentes();
   const actividadesQ = useActividadesActivas();
   const eventos = eventosQ.data ?? [];
   const actividades = actividadesQ.data ?? [];
   const [q, setQ] = useState("");
+  const [filtro, setFiltro] = useState<FiltroAgenda>("todo");
+
+  // Ministerios que aparecen en alguna de las dos listas, para el filtro.
+  const ministeriosEnLista = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const x of [...actividades, ...eventos]) {
+      if (x.ministerio) mapa.set(x.ministerio.id, x.ministerio.nombre);
+    }
+    return [...mapa].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }, [actividades, eventos]);
 
   // Selector de header "Actividades"/"Eventos", igual que el Inicio/Nosotros
   // del feed: el panel se corre a la vista con el tap o con el desliz, no se
@@ -183,11 +259,13 @@ export default function Actividades() {
     // El feed muestra solo eventos generales, no las reuniones de discipulado.
     return eventos
       .filter((e) => e.tipo !== "discipulado" && !e.discipulado_id)
+      .filter((e) => pasaFiltro(e.ministerio_id, filtro))
       .filter((e) => matches(e.titulo, e.descripcion));
-  }, [eventos, t]);
+  }, [eventos, t, filtro]);
 
   const actividadesFiltradas = useMemo(() => {
     return actividades
+      .filter((a) => pasaFiltro(a.ministerio_id, filtro))
       .filter((a) => matches(a.titulo, a.descripcion))
       .sort((a, b) => {
         // Orden por próxima ocurrencia y, a igualdad de día, por hora de inicio.
@@ -195,7 +273,7 @@ export default function Actividades() {
         const pb = proximaOcurrencia(b.dias_semana)?.getTime() ?? 0;
         return pa - pb || a.hora_inicio.localeCompare(b.hora_inicio);
       });
-  }, [actividades, t]);
+  }, [actividades, t, filtro]);
 
   const [destacado, ...restoEventos] = eventosFiltrados;
   const onRefresh = () => {
@@ -223,21 +301,24 @@ export default function Actividades() {
           }
         >
           <Buscador value={q} onChangeText={setQ} />
+          <FiltroMinisterio opciones={ministeriosEnLista} valor={filtro} onCambiar={setFiltro} />
 
           {actividadesQ.isLoading ? (
             <Muted>Cargando…</Muted>
           ) : actividadesFiltradas.length === 0 ? (
             <Card>
               <Muted>
-                {t ? "No hay actividades que coincidan con tu búsqueda." : "No hay actividades semanales."}
+                {t || filtro !== "todo"
+                  ? "No hay actividades que coincidan con tu búsqueda."
+                  : "No hay actividades semanales."}
               </Muted>
             </Card>
           ) : (
             <View>
               <View className="mb-2.5 flex-row items-center justify-between">
                 <Label>Actividades semanales</Label>
-                {isAdmin && !t ? (
-                  <LinkAction title="+ Nueva" onPress={() => router.push("/admin/actividades")} />
+                {puedePublicar && !t ? (
+                  <LinkAction title="+ Nueva" onPress={() => router.push("/actividad-semanal/editar")} />
                 ) : null}
               </View>
               <View className="gap-3">
@@ -252,8 +333,8 @@ export default function Actividades() {
             </View>
           )}
 
-          {isAdmin && !t && (
-            <Pressable onPress={() => router.push("/admin/actividades")} className="mt-4 active:opacity-70">
+          {puedePublicar && !t && (
+            <Pressable onPress={() => router.push("/actividad-semanal/editar")} className="mt-4 active:opacity-70">
               <View className="items-center justify-center rounded-2xl border border-dashed border-navy/30 bg-surface/40 px-2 py-6">
                 <Ionicons name="repeat-outline" size={24} color={colors.success} />
                 <Title className="mt-1 text-center text-base">Nueva actividad</Title>
@@ -275,13 +356,16 @@ export default function Actividades() {
           }
         >
           <Buscador value={q} onChangeText={setQ} />
+          <FiltroMinisterio opciones={ministeriosEnLista} valor={filtro} onCambiar={setFiltro} />
 
           {eventosQ.isLoading ? (
             <Muted>Cargando…</Muted>
           ) : eventosFiltrados.length === 0 ? (
             <Card>
               <Muted>
-                {t ? "No hay eventos que coincidan con tu búsqueda." : "No hay eventos vigentes."}
+                {t || filtro !== "todo"
+                  ? "No hay eventos que coincidan con tu búsqueda."
+                  : "No hay eventos vigentes."}
               </Muted>
             </Card>
           ) : (
@@ -347,8 +431,8 @@ export default function Actividades() {
             </View>
           )}
 
-          {isAdmin && !t && (
-            <Pressable onPress={() => router.push("/admin/eventos")} className="mt-4 active:opacity-70">
+          {puedePublicar && !t && (
+            <Pressable onPress={() => router.push("/actividad/editar")} className="mt-4 active:opacity-70">
               <View className="items-center justify-center rounded-2xl border border-dashed border-navy/30 bg-surface/40 px-2 py-6">
                 <Ionicons name="calendar-outline" size={24} color={colors.primaryContainer} />
                 <Title className="mt-1 text-center text-base">Nuevo evento</Title>
@@ -360,9 +444,9 @@ export default function Actividades() {
       </Paneles>
 
       {/* FAB: da de alta lo del panel que estás mirando */}
-      {isAdmin && (
+      {puedePublicar && (
         <Pressable
-          onPress={() => router.push(tab === "actividades" ? "/admin/actividades" : "/admin/eventos")}
+          onPress={() => router.push(tab === "actividades" ? "/actividad-semanal/editar" : "/actividad/editar")}
           style={{
             shadowColor: "#04162e",
             shadowOffset: { width: 0, height: 6 },

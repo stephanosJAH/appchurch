@@ -13,6 +13,7 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { formatDiasSemana, formatFechaLarga, formatHora } from "../lib/date";
 import { cardShadow, colors, fonts } from "../lib/theme";
+import { EtiquetaMinisterio } from "./SelectorAlcance";
 import { Actividad, DIAS_SEMANA } from "../lib/types";
 import { Card, Label, Muted, SkeletonCard, Title } from "./ui";
 
@@ -71,6 +72,7 @@ function ActividadSlide({
               {horario ? ` · ${horario}` : ""}
             </Muted>
             <Title numberOfLines={1}>{a.titulo}</Title>
+            <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} className="mt-0.5" />
             <View className="flex-row items-center gap-1.5">
               <Ionicons
                 name={a.ubicacion ? "location-outline" : "repeat-outline"}
