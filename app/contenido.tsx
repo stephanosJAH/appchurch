@@ -1,9 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { FlatList, RefreshControl, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { VideoCard, VideoCardFantasma } from "../components/Predicaciones";
-import { Body, Button, Headline, Muted, Screen } from "../components/ui";
+import { PredicaCard, VideoCard, VideoCardFantasma } from "../components/Predicaciones";
+import { Body, Button, Headline, Label, Muted, Screen } from "../components/ui";
 import { useVideosCanal } from "../lib/queries/contenido";
+import { usePredicas, usePuedoPublicarPredicas } from "../lib/queries/predicas";
 import { colors } from "../lib/theme";
 import { abrirCanal, hayCanal } from "../lib/youtube";
 
@@ -38,16 +40,41 @@ function Vacio({
   );
 }
 
+// Prédicas cargadas en la app (0046: resumen, PDF, notas) arriba, y debajo el
+// feed del canal de YouTube como "más en el canal". Con prédicas cargadas el
+// feed deja de ser lo principal, pero se queda: cubre lo que no se cargó.
 export default function Contenido() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { data: videos = [], isLoading, isError, refrescar, isRefetching } = useVideosCanal();
+  const { data: predicas = [], refetch: refetchPredicas } = usePredicas();
+  const { puedoPublicar } = usePuedoPublicarPredicas();
 
   const encabezado = (
     <View className="mb-5">
-      <Muted>
-        Las predicaciones y transmisiones del canal de la iglesia. Al tocar una se abre en
-        YouTube.
-      </Muted>
+      {puedoPublicar && (
+        <View className="mb-4">
+          <Button title="Nueva reunión" icon="add" onPress={() => router.push("/predica/editar")} />
+        </View>
+      )}
+      {predicas.length > 0 && (
+        <View className="mb-6" style={{ gap: SEPARACION }}>
+          {predicas.map((p) => (
+            <PredicaCard key={p.id} predica={p} />
+          ))}
+        </View>
+      )}
+      {predicas.length > 0 ? (
+        <>
+          <Label className="mb-1">Más en el canal</Label>
+          <Muted>Las transmisiones del canal de la iglesia. Al tocar una se abre en YouTube.</Muted>
+        </>
+      ) : (
+        <Muted>
+          Las predicaciones y transmisiones del canal de la iglesia. Al tocar una se abre en
+          YouTube.
+        </Muted>
+      )}
     </View>
   );
 
@@ -83,7 +110,10 @@ export default function Contenido() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching && !isLoading}
-            onRefresh={refrescar}
+            onRefresh={() => {
+              void refetchPredicas();
+              void refrescar();
+            }}
             tintColor={colors.primary}
             colors={[colors.primary]}
           />

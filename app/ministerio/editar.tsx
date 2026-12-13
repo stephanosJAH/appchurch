@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Image, Text, View } from "react-native";
 import { RichTextEditor } from "../../components/RichTextEditor";
 import { BuscadorPersonas, ListaPersonas, PersonaOpcion } from "../../components/SelectorPersonas";
-import { Button, Card, Field, KeyboardScrollView, Label, Muted, Screen } from "../../components/ui";
+import { Button, Card, Field, KeyboardScrollView, Label, Muted, Screen, SwitchField } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import {
   useAsignarLideres,
@@ -67,6 +67,8 @@ export default function EditarMinisterio() {
   const [dia, setDia] = useState<number | null>(null);
   const [hora, setHora] = useState("");
   const [lideres, setLideres] = useState<string[]>([]);
+  // Equipo de medios (0046): sus líderes cargan y publican prédicas. Solo admin.
+  const [publicaPredicas, setPublicaPredicas] = useState(false);
   const [showBaja, setShowBaja] = useState(false);
   const [motivo, setMotivo] = useState("");
 
@@ -81,6 +83,7 @@ export default function EditarMinisterio() {
     setDia(ministerio.dia_semana);
     setHora(ministerio.hora_inicio ? formatHora(ministerio.hora_inicio) : "");
     setLideres((ministerio.lideres ?? []).map((l) => l.profile_id));
+    setPublicaPredicas(ministerio.publica_predicas ?? false);
     cargado.current = true;
   }, [editingId, ministerio, cargandoLideres]);
 
@@ -144,6 +147,8 @@ export default function EditarMinisterio() {
         dia_semana: dia,
         // Sin día la hora no se guarda (check `ministerios_hora_con_dia`).
         hora_inicio: dia !== null && horaLimpia ? `${horaLimpia}:00` : null,
+        // Un líder no puede cambiarlo (trigger de 0046): ni se manda.
+        ...(isAdmin ? { publica_predicas: publicaPredicas } : {}),
       };
       // La carpeta del bucket lleva el id del ministerio (es lo que autoriza al
       // líder a subir, 0033): al editar se sube antes y va en el mismo guardado;
@@ -340,6 +345,13 @@ export default function EditarMinisterio() {
               onQuitar={(p) => setLideres((prev) => prev.filter((id) => id !== p.id))}
             />
           </View>
+
+          <SwitchField
+            label="Publica prédicas"
+            description="Para el equipo de medios: sus líderes arman la reunión del domingo (prédica, PDF, link y participantes) y ven los nombres del padrón para tomar asistencia. El acta sigue siendo solo de la administración."
+            value={publicaPredicas}
+            onValueChange={setPublicaPredicas}
+          />
         </>
       )}
 

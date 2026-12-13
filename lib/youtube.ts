@@ -239,6 +239,27 @@ export function vistasLabel(vistas: number | null): string | null {
   return `${vistas} ${vistas === 1 ? "vista" : "vistas"}`;
 }
 
+/* ============================ Prédicas (0046) ============================ */
+
+// Saca el ID de lo que se pegue en el formulario de una prédica: el ID solo o
+// cualquiera de las formas de URL de YouTube (watch?v=, youtu.be/, /live/,
+// /shorts/, /embed/). Null si no hay un ID válido. Solo se guarda el ID: la URL
+// y la miniatura se rearman desde acá, nunca se abre lo que se pegó.
+export function idDeVideo(texto: string): string | null {
+  const t = texto.trim();
+  if (ID_VIDEO.test(t)) return t;
+  const m =
+    t.match(/[?&]v=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/) ??
+    t.match(
+      /(?:youtu\.be\/|youtube\.com\/(?:live|shorts|embed)\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/
+    );
+  return m ? m[1] : null;
+}
+
+export function miniaturaDe(id: string): string | null {
+  return ID_VIDEO.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+}
+
 /* ============================ Apertura ============================ */
 
 // Abre el video en la app de YouTube (o el navegador si no está instalada).

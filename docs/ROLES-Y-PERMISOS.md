@@ -213,6 +213,36 @@ y un líder de ministerio **puede ser `miembro`**. Ver [`MINISTERIOS.md`](./MINI
 > conjunto lo decide el admin (`minlid_admin`), para que un líder no se vuelva
 > administrador de hecho de su área sumando cuentas. Es el diferido #6 de
 > `MINISTERIOS.md`.
+
+### Prédicas — `predicas`, `notas_predica` (`0046`, `0047`)
+
+La prédica es la **cara pública** de la reunión general (misma fecha): video,
+resumen y PDF. La asistencia y el acta siguen en `reuniones_generales`, solo
+admin. "Medios" = líder de un ministerio con `publica_predicas = true`, que solo
+marca un admin (`puede_publicar_predicas()`).
+
+| Acción | `pendiente` | `miembro`/`obrero` | Líder de **medios** | `admin` |
+|---|:---:|:---:|:---:|:---:|
+| Ver prédicas publicadas (video, resumen, PDF) | ✗ | ✓ | ✓ | ✓ |
+| Ver borradores | ✗ | ✗ | ✓ | ✓ |
+| Cargar, editar, publicar o despublicar | ✗ | ✗ | ✓ | ✓ |
+| Borrar (solo si nadie tomó notas) | ✗ | ✗ | ✓ | ✓ |
+| Cargar y ver la **asistencia** de la reunión general | ✗ | ✗ | ✓¹⁰ | ✓ |
+| Ver nombre y apellido del padrón activo | ✗ | ✗ | ✓¹⁰ | ✓ |
+| Ver / escribir el **acta** de la reunión general | ✗ | ✗ | ✗ | ✓ |
+| Marcar un ministerio como "publica prédicas" | ✗ | ✗ | ✗ | ✓ |
+| Escribir y leer **sus propias** notas | ✗ | ✓ | ✓ | ✓ |
+| **Leer las notas de otro** | ✗ | ✗ | ✗ | **✗** |
+
+> ¹⁰ Decisión de producto (2026-12-11): medios arma la reunión del domingo
+> completa, participantes incluidos. Lo ve **por RPC con solo esas columnas**
+> (`padron_para_asistencia`, `asistencia_de_reunion_general`), nunca la tabla
+> `miembros` (teléfono, email, notas).
+>
+> Las notas son privadas **también para el admin**, por decisión de producto
+> (2026-12-11). La promesa honesta es "nadie las ve desde la app": quien tiene
+> acceso al dashboard de Supabase sí puede. Abrirlas después rompe una garantía
+> ya dada sobre datos ya escritos — no se cambia sin decisión explícita.
 > ⁶ Fecha, tema y presentes — **sin ofrenda ni notas**, igual que
 > `reuniones_de_mi_grupo()`. El corte va en el `returns table` del RPC
 > (`reuniones_de_mi_ministerio`), no en la UI.

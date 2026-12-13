@@ -59,6 +59,8 @@ app/
   discipulado/historial.tsx   Reuniones por mes, con ofrenda y asistencia
   ministerio/               Detalle, alta/edición y roster de un ministerio (área de la iglesia)
   anuncios.tsx              Avisos de la iglesia y de cada ministerio
+  contenido.tsx             Prédicas cargadas + feed del canal de YouTube
+  predica/                  Detalle (video, resumen, PDF, notas privadas) y alta/edición
   reunion/nueva.tsx         Registrar reunión (asistencia + ofrenda + tema), vía RPC.
                             Compartida por discipulados y ministerios (param `origen`)
   admin/                    ABM de miembros, discipulados, ministerios, eventos, actividades, usuarios (solo admin)
@@ -109,7 +111,7 @@ synthetic `...@u.appchurch.app` address for Supabase's email/password provider.
 This depends on **email confirmation being OFF** in the Supabase Auth dashboard
 (intentional product decision, not a bug) — see `supabase/README.md`.
 
-### Domain model: six separate "things", not one polymorphic one
+### Domain model: seven separate "things", not one polymorphic one
 
 - **`discipulados`** — a standing group with a roster, **one** leader, and tracked
   attendance/offerings per meeting (`reuniones` + `asistencias`, written via the
@@ -146,6 +148,21 @@ This depends on **email confirmation being OFF** in the Supabase Auth dashboard
   permissions as `reuniones_obreros` (participants + summary, no offering,
   admin-only) in its **own tables**, so either can change audience alone. Both
   screens are thin wrappers over `components/ReunionesConActa.tsx`.
+- **`predicas`** (`0046`, `0047`) — the **public face** of a `reuniones_generales` row:
+  title, preacher, summary (rich text), YouTube `video_id`, optional PDF
+  (`pdf_path` under `adjuntos/predicas/`, a path, not a URL). Linked **by date**
+  (both are one-per-day), not FK. Readers: active members (published only).
+  Writers: `puede_publicar_predicas()` = admin or leader of a ministerio flagged
+  `publica_predicas` (the media team; only an admin sets the flag, trigger).
+  Sunday flow: media creates "the meeting" at 10:30 (sermon + PDF +
+  **participants**) in one form (`predica/editar.tsx`) and one RPC,
+  `registrar_reunion_con_predica`, which writes the sermon and the
+  `asistencias_generales` but **never the acta** (`tema`/`resumen`, admin-only).
+  Its attendance mechanics are a partial mirror of `registrar_reunion_general`.
+  Media reads the padrón only via `padron_para_asistencia()` (id + name).
+  No offering — the Sunday offering is still deferred (`docs/REUNION-OBREROS.md`
+  #3). **`notas_predica` are private to their owner, admins included** (product
+  decision): never add an admin bypass to their RLS.
 
 These are intentionally separate tables/screens, not a shared "activity" model.
 See `docs/ACTIVIDADES-Y-EVENTOS.md` and `docs/MINISTERIOS.md` for the open design

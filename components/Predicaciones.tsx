@@ -1,18 +1,22 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { PropsWithChildren } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, type ImageSourcePropType, Pressable, View } from "react-native";
+import { fechaLabel } from "../lib/date";
 import { colors } from "../lib/theme";
+import { Predica } from "../lib/types";
 import {
   abrirCanal,
   abrirVideo,
   hayCanal,
+  miniaturaDe,
   publicadoLabel,
   subtituloVideo,
   vistasLabel,
   VideoYoutube,
 } from "../lib/youtube";
 import { useVideosCanal } from "../lib/queries/contenido";
+import { usePredicas, usePuedoPublicarPredicas } from "../lib/queries/predicas";
 import { Body, Button, Chip, Label, LinkAction, Muted, Skeleton, Title } from "./ui";
 
 // Menos de una semana: se marca como nuevo en la portada.
@@ -86,6 +90,76 @@ export function VideoCard({ video }: { video: VideoYoutube }) {
   );
 }
 
+/* ============================ Prédica (0046) ============================ */
+
+const PORTADA_SIN_VIDEO: ImageSourcePropType = require("../assets/fondo-logo-centro.jpg");
+
+// Portada 16:9 de una reunión: la miniatura del video o, mientras no hay link,
+// la imagen con el logo de la iglesia. `children` va encima (chips, play).
+export function PortadaPredica({ videoId, children }: PropsWithChildren<{ videoId: string | null }>) {
+  const miniatura = videoId ? miniaturaDe(videoId) : null;
+  return (
+    <View style={{ aspectRatio: 16 / 9 }} className="overflow-hidden bg-navy">
+      {/* Ancho y alto explícitos, no solo los cuatro bordes en 0: una imagen
+          local trae su tamaño propio (1920x1080) y sin esto se desborda. */}
+      <Image
+        source={miniatura ? { uri: miniatura } : PORTADA_SIN_VIDEO}
+        resizeMode="cover"
+        style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }}
+      />
+      {children}
+    </View>
+  );
+}
+
+// Misma silueta que `VideoCard`, pero lleva al detalle de la prédica (resumen,
+// PDF, notas) en vez de abrir YouTube: el video está a un toque desde ahí.
+export function PredicaCard({ predica }: { predica: Predica }) {
+  const router = useRouter();
+  const detalle = [predica.predicador, predica.cita_biblica].filter(Boolean).join(" · ");
+
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: "/predica/[id]", params: { id: predica.id } })}
+      className="active:opacity-90"
+    >
+      <Marco>
+        <PortadaPredica videoId={predica.video_id}>
+          <View className="absolute left-3 top-3 flex-row gap-2">
+            {!predica.publicada ? (
+              <Chip tone="neutral">Borrador</Chip>
+            ) : predica.publicada_en && esReciente(predica.publicada_en) ? (
+              <Chip tone="gold">Nuevo</Chip>
+            ) : null}
+          </View>
+        </PortadaPredica>
+
+        <View className="p-4">
+          <Title numberOfLines={2} className="text-base leading-snug">
+            {predica.titulo}
+          </Title>
+          {detalle !== "" && (
+            <Body numberOfLines={1} className="mt-1 text-[13px]">
+              {detalle}
+            </Body>
+          )}
+          <View className="mt-1.5 flex-row items-center gap-1.5">
+            <Ionicons name="calendar-outline" size={13} color={colors.outline} />
+            <Muted className="text-xs">{fechaLabel(predica.fecha)}</Muted>
+            {predica.pdf_path && (
+              <>
+                <Muted className="text-xs">·</Muted>
+                <Ionicons name="document-text-outline" size={13} color={colors.outline} />
+                <Muted className="text-xs">Resumen en PDF</Muted>
+              </>
+            )}
+          </View>
+        </View>
+      </Marco>
+    </Pressable>
+  );
+}
+
 export function VideoCardFantasma() {
   return (
     <Marco>
@@ -141,14 +215,21 @@ function TarjetaSinVideo() {
 // una tarjeta que aparece y desaparece según cómo venga un servicio de terceros
 // mueve todo lo que tiene debajo. Cuando el feed falla o viene vacío se dibuja
 // `TarjetaSinVideo` con la misma silueta y una salida hacia el canal.
+//
+// Es solo el canal de YouTube. La reunión que carga el equipo de medios (PDF,
+// notas) tiene su propia tarjeta arriba del feed: components/ReunionDestacada.tsx.
 export function UltimaPredicacion({ className }: { className?: string }) {
   const router = useRouter();
   const { data: videos = [], isLoading } = useVideosCanal();
+  const { data: predicas = [] } = usePredicas();
+  // El equipo de medios entra a cargar por "Ver todas": tiene que estar aunque
+  // todavía no haya nada que ver.
+  const { puedoPublicar } = usePuedoPublicarPredicas();
 
   const encabezado = (
     <View className="mb-2 flex-row items-end justify-between">
       <Label>Última predicación</Label>
-      {videos.length > 0 && (
+      {(videos.length > 0 || predicas.length > 0 || puedoPublicar) && (
         <LinkAction title="Ver todas" onPress={() => router.push("/contenido")} />
       )}
     </View>

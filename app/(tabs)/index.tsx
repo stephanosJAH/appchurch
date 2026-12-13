@@ -13,6 +13,7 @@ import { EventosSemana, eventosDeLaSemana } from "../../components/EventosSemana
 import { Paneles } from "../../components/Paneles";
 import { UltimaPredicacion } from "../../components/Predicaciones";
 import { RedesSociales } from "../../components/RedesSociales";
+import { ReunionDestacada } from "../../components/ReunionDestacada";
 import { SaludoCard } from "../../components/SaludoCard";
 import {
   Body,
@@ -273,9 +274,12 @@ export default function Dashboard() {
           {/* Saludo del día */}
           <SaludoCard nombre={nombre} className="mb-6" />
 
-          
+          {/* La reunión del domingo: PDF y notas a un toque durante el culto.
+              Se esconde sola si no hay ninguna de esta semana. */}
+          <ReunionDestacada className="mb-6" />
+
           {/* Anuncios: lo que la iglesia o el ministerio quiere avisar.
-              Va arriba de todo porque es lo más perecedero del feed; la
+              Va bien arriba porque es lo más perecedero del feed; la
               sección se esconde sola cuando no hay ninguno. */}
           <AnunciosFeed className="mb-6 mt-3" />
 

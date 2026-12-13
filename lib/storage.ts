@@ -188,6 +188,53 @@ export function urlFotoPerfil(path: string | null | undefined): string | null {
   return supabase.storage.from("fotos_perfil").getPublicUrl(path).data.publicUrl;
 }
 
+/* ============================ PDF de una prédica ============================ */
+
+// El bucket corta en 10 MB (0039); avisarlo antes ahorra una subida que va a
+// rebotar con un error poco claro.
+const MAX_MB_PDF = 10;
+
+export type PdfLocal = { uri: string; name: string };
+
+export async function elegirPdf(): Promise<PdfLocal | null> {
+  const res = await DocumentPicker.getDocumentAsync({
+    type: "application/pdf",
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+  if (res.canceled || !res.assets?.length) return null;
+  const a = res.assets[0];
+  if (a.size != null && a.size > MAX_MB_PDF * 1024 * 1024) {
+    Alert.alert("PDF muy pesado", `Elegí uno de hasta ${MAX_MB_PDF} MB.`);
+    return null;
+  }
+  return { uri: a.uri, name: a.name ?? "resumen.pdf" };
+}
+
+// Va a `adjuntos/predicas/<uuid>.pdf`: esa carpeta es la que autoriza al equipo
+// de medios (0046), y la tabla exige exactamente esa forma. Devuelve el path,
+// que es lo que se guarda en `predicas.pdf_path`.
+export async function subirPdfPredica(pdf: PdfLocal): Promise<string> {
+  const path = `predicas/${Crypto.randomUUID().toLowerCase()}.pdf`;
+  const arraybuffer = await fetch(pdf.uri).then((r) => r.arrayBuffer());
+  const { error } = await supabase.storage
+    .from("adjuntos")
+    .upload(path, arraybuffer, { contentType: "application/pdf", upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+// Best effort, como la imagen de un ministerio: un huérfano no es un error.
+export async function borrarPdfPredica(path: string | null | undefined): Promise<void> {
+  if (!path?.startsWith("predicas/")) return;
+  await supabase.storage.from("adjuntos").remove([path]).catch(() => {});
+}
+
+export function urlPdfPredica(path: string | null | undefined): string | null {
+  if (!path?.startsWith("predicas/")) return null;
+  return supabase.storage.from("adjuntos").getPublicUrl(path).data.publicUrl;
+}
+
 // Abre el adjunto validando el esquema. Defensa en profundidad (hallazgo #6):
 // `adjunto_url` lo escriben el admin y los líderes de ministerio, y aunque la
 // base lo acota al bucket propio (0044), no confiamos en el valor guardado. Solo se permite https:// — así no se disparan esquemas

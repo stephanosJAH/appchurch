@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -75,13 +75,16 @@ type Props = {
   useListado: () => UseQueryResult<ReunionActaListado[]>;
   useAsistencias: (reunionId: string | undefined) => UseQueryResult<AsistenciaActa[]>;
   useRegistrar: () => UseMutationResult<string, Error, RegistrarActaInput>;
+  // Botón extra junto a "Editar" en una reunión abierta. Hoy solo lo usa la
+  // reunión general, para ir a su prédica (0046).
+  accionExtra?: (r: ReunionActaListado) => ReactNode;
 };
 
 function nombreDe(m: Miembro): string {
   return [m.nombre, m.apellido].filter(Boolean).join(" ");
 }
 
-export function ReunionesConActa({ textos, useListado, useAsistencias, useRegistrar }: Props) {
+export function ReunionesConActa({ textos, useListado, useAsistencias, useRegistrar, accionExtra }: Props) {
   const { data: reuniones, isLoading } = useListado();
   // null = historial; "nueva" = alta; ReunionActaListado = edición.
   const [form, setForm] = useState<"nueva" | ReunionActaListado | null>(null);
@@ -168,8 +171,9 @@ export function ReunionesConActa({ textos, useListado, useAsistencias, useRegist
                       : ""}
                   </Muted>
 
-                  <View className="mt-3 self-start">
+                  <View className="mt-3 flex-row flex-wrap gap-2">
                     <Button title="Editar" variant="outline" size="sm" onPress={() => setForm(r)} />
+                    {accionExtra?.(r)}
                   </View>
                 </View>
               )}

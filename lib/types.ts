@@ -159,6 +159,9 @@ export type Ministerio = {
   // proponen el vencimiento de los anuncios. `hora_inicio` exige día.
   dia_semana: number | null;
   hora_inicio: string | null;
+  // Sus líderes cargan y publican prédicas (0046): el equipo de medios. Solo
+  // lo cambia un admin.
+  publica_predicas: boolean;
   activo: boolean;
   motivo_baja: string | null;
   fecha_baja: string | null;
@@ -428,3 +431,28 @@ export type AsistenciaObrerosInput = AsistenciaActaInput;
 export type ReunionGeneralListado = ReunionActaListado;
 export type AsistenciaGeneral = AsistenciaActa;
 export type AsistenciaGeneralInput = AsistenciaActaInput;
+
+/* ===================== Prédicas (0046) ===================== */
+// Cara pública de la reunión general (misma fecha). Ver la cabecera de
+// supabase/migrations/0046_predicas.sql.
+export type Predica = {
+  id: string;
+  fecha: string; // "YYYY-MM-DD"
+  titulo: string;
+  predicador: string | null;
+  cita_biblica: string | null;
+  resumen: string | null; // con marcas (lib/richText.ts)
+  video_id: string | null; // ID de YouTube validado; la URL se arma en lib/youtube.ts
+  pdf_path: string | null; // path dentro de `adjuntos`, no URL
+  publicada: boolean;
+  publicada_en: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+// Nota privada de la persona sobre una prédica: solo la lee su dueño.
+export type NotaPredica = {
+  predica_id: string;
+  texto: string;
+  updated_at: string;
+};

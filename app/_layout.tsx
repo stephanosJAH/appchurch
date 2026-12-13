@@ -153,7 +153,9 @@ function AuthGate() {
       <Stack.Screen name="aprobaciones" options={{ title: "Aprobar cuentas" }} />
       <Stack.Screen name="directorio" options={{ title: "Directorio" }} />
       <Stack.Screen name="cumpleanos" options={{ title: "Cumpleaños" }} />
-      <Stack.Screen name="contenido" options={{ title: "Contenido" }} />
+      <Stack.Screen name="contenido" options={{ title: "Prédicas" }} />
+      <Stack.Screen name="predica/[id]" options={{ title: "Prédica" }} />
+      <Stack.Screen name="predica/editar" options={{ title: "Prédica" }} />
       <Stack.Screen name="mis-datos" options={{ title: "Mis datos" }} />
       <Stack.Screen name="ofrendas" options={{ title: "Ofrendas" }} />
       <Stack.Screen name="anuncios" options={{ title: "Anuncios" }} />

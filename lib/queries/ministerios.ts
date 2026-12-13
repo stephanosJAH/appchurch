@@ -166,6 +166,8 @@ export type MinisterioInput = {
   imagen_url: string | null;
   dia_semana: number | null;
   hora_inicio: string | null;
+  // Solo lo manda el admin; un líder que lo cambie rebota en el trigger (0046).
+  publica_predicas?: boolean;
 };
 
 // Alta y edición. El admin puede lo que quiera; el líder solo edita nombre,
