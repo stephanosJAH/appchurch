@@ -33,9 +33,9 @@ import {
   formatFechaCorta,
   formatHora,
   formatMoneda,
-  proximaReunion,
   toISODate,
 } from "../../lib/date";
+import { enPausaHoy, pausaProgramada, proximaReunionDelGrupo, rangoPausa } from "../../lib/pausa";
 import { acuarela, colors, fonts } from "../../lib/theme";
 import { DIAS_SEMANA, MODALIDAD_LABEL, Participacion, SEXO_LABEL } from "../../lib/types";
 import { useDiscipulado } from "../../lib/queries/discipulados";
@@ -259,10 +259,28 @@ export default function DiscipuladoResumen() {
     );
   }
 
-  const proxima = proximaReunion(
-    discipulado.dia_semana,
+  const proxima = proximaReunionDelGrupo(
+    discipulado,
     reuniones.map((r) => r.fecha)
   );
+  // En pausa el panel deja de anunciar "la próxima" y dice hasta cuándo; la de
+  // la vuelta (si hay fecha) queda como título. Registrar sigue a mano: si el
+  // grupo se junta igual un día suelto, se carga.
+  const pausadoHoy = enPausaHoy(discipulado);
+  const etiquetaPanel = pausadoHoy ? "En pausa" : "Próxima reunión";
+  const tituloPanel = !pausadoHoy
+    ? proxima.titulo
+    : discipulado.pausa_hasta
+      ? `Vuelve el ${proxima.titulo.charAt(0).toLowerCase()}${proxima.titulo.slice(1)}`
+      : "Sin fecha de regreso";
+  const detallePanel = pausadoHoy
+    ? discipulado.pausa_motivo?.trim() || rangoPausa(discipulado)
+    : `${proxima.cuando}${discipulado.ubicacion ? ` · ${discipulado.ubicacion}` : ""}`;
+  const textoPausa = pausadoHoy
+    ? "Editar o levantar la pausa"
+    : pausaProgramada(discipulado)
+      ? `Pausa programada · ${rangoPausa(discipulado).toLowerCase()}`
+      : "Pausar el discipulado (vacaciones, receso)";
   const titulo = discipulado.nombre ?? discipulado.descripcion_etaria ?? "Discipulado";
   const horario = `${DIAS_SEMANA[discipulado.dia_semana]} · ${formatHora(discipulado.hora_inicio)}${
     discipulado.hora_fin ? `–${formatHora(discipulado.hora_fin)}` : ""
@@ -327,18 +345,17 @@ export default function DiscipuladoResumen() {
                   style={{ fontFamily: fonts.sansSemibold, letterSpacing: 1 }}
                   className="text-[11px] uppercase text-navy-soft"
                 >
-                  Próxima reunión
+                  {etiquetaPanel}
                 </Text>
                 <Text style={{ fontFamily: fonts.sansSemibold }} className="mt-0.5 text-base text-white">
-                  {proxima.titulo}
+                  {tituloPanel}
                 </Text>
                 <Text
                   numberOfLines={1}
                   style={{ fontFamily: fonts.sans }}
                   className="text-[13px] text-navy-soft"
                 >
-                  {proxima.cuando}
-                  {discipulado.ubicacion ? ` · ${discipulado.ubicacion}` : ""}
+                  {detallePanel}
                 </Text>
               </View>
               <Button
@@ -351,6 +368,25 @@ export default function DiscipuladoResumen() {
                 }
               />
             </View>
+            {canManage && (
+              <Pressable
+                onPress={() =>
+                  router.push({ pathname: "/discipulado/pausa", params: { id: discipuladoId } })
+                }
+                accessibilityRole="button"
+                hitSlop={8}
+                className="mt-3 flex-row items-center gap-1.5 self-start active:opacity-60"
+              >
+                <Ionicons
+                  name={pausadoHoy ? "play-circle-outline" : "pause-circle-outline"}
+                  size={16}
+                  color={colors.tertiaryDim}
+                />
+                <Text style={{ fontFamily: fonts.sansSemibold }} className="text-[13px] text-gold-dim">
+                  {textoPausa}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </FondoEncabezado>
 

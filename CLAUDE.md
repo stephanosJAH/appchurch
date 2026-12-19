@@ -115,7 +115,13 @@ This depends on **email confirmation being OFF** in the Supabase Auth dashboard
 
 - **`discipulados`** — a standing group with a roster, **one** leader, and tracked
   attendance/offerings per meeting (`reuniones` + `asistencias`, written via the
-  transactional RPC `registrar_reunion`).
+  transactional RPC `registrar_reunion`). It can be **paused** (`0048`:
+  `pausa_desde`/`pausa_hasta`/`pausa_motivo`, vacations/recess): a date range,
+  not a flag and not a baja — open-ended if `pausa_hasta` is null, resumes on
+  its own otherwise. Leader or admin set it (`app/discipulado/pausa.tsx`, same
+  RLS as editing the group). It hides the group's calendar occurrences and the
+  "next meeting", but doesn't block `registrar_reunion`. Ask `lib/pausa.ts`
+  (`enPausaHoy`, `proximaReunionDelGrupo`), never compare the dates by hand.
 - **`ministerios`** — an area/department of the church (youth, worship, outreach)
   with **several equally-powered leaders** (`ministerio_lideres`), its own roster
   (`ministerio_miembros`) and its **own, deliberately separate accounting book**

@@ -33,15 +33,19 @@ const MS_POR_DIA = 86400000;
 
 // Próxima reunión de un grupo con día fijo (discipulado). Si la de hoy ya está
 // cargada —`fechasCargadas` son las "YYYY-MM-DD" de las reuniones registradas—,
-// la próxima es la de la semana que viene.
-export function proximaReunion(diaSemana: number, fechasCargadas: string[]) {
+// la próxima es la de la semana que viene. `desde` (opcional, posterior a hoy)
+// corre el punto de partida — lo usa la pausa de un discipulado para buscar la
+// primera reunión después de que termina; para eso, ver lib/pausa.ts.
+export function proximaReunion(diaSemana: number, fechasCargadas: string[], desde?: Date) {
   const h = new Date();
   const hoy = new Date(h.getFullYear(), h.getMonth(), h.getDate());
-  let fecha = proximaOcurrencia([diaSemana], hoy) ?? hoy;
+  const base = desde && desde > hoy ? desde : hoy;
+  let fecha = proximaOcurrencia([diaSemana], base) ?? base;
   if (fechasCargadas.includes(toISODate(fecha))) fecha = addDays(fecha, 7);
   const dias = Math.round((fecha.getTime() - hoy.getTime()) / MS_POR_DIA);
   const mes = fecha.toLocaleDateString("es-AR", { month: "long" });
   return {
+    fechaISO: toISODate(fecha),
     titulo: `${DIAS_SEMANA[fecha.getDay()]} ${fecha.getDate()} de ${mes}`,
     cuando: dias === 0 ? "Hoy" : dias === 1 ? "Mañana" : `En ${dias} días`,
   };

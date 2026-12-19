@@ -28,6 +28,7 @@ import {
 } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { formatHora } from "../../lib/date";
+import { enPausaHoy, rangoPausa } from "../../lib/pausa";
 import { acuarela, cardShadow, colors } from "../../lib/theme";
 import { DIAS_SEMANA } from "../../lib/types";
 import { useActividadesActivas } from "../../lib/queries/actividades";
@@ -51,6 +52,8 @@ type GrupoDelFeed = {
   hora_inicio: string;
   ubicacion: string | null;
   lidero: boolean;
+  // Rango de la pausa (0048), si está en pausa hoy; null si no.
+  pausa: string | null;
 };
 
 // El ancla del feed: la única tarjeta navy plena. El discipulado es el
@@ -80,7 +83,10 @@ function GrupoDestacado({ g, onPress }: { g: GrupoDelFeed; onPress: () => void }
       <View pointerEvents="none" style={{ position: "absolute", right: -20, bottom: -30 }} className="opacity-10">
         <MaterialCommunityIcons name="cross" size={150} color={colors.tertiaryDim} />
       </View>
-      <Chip tone="gold">{g.lidero ? "Tu discipulado" : "Donde participás"}</Chip>
+      <View className="flex-row gap-2">
+        <Chip tone="gold">{g.lidero ? "Tu discipulado" : "Donde participás"}</Chip>
+        {g.pausa ? <Chip tone="neutral">En pausa</Chip> : null}
+      </View>
       <View className="mt-3.5 flex-row items-center gap-1.5">
         <Ionicons name="calendar-outline" size={15} color={colors.tertiaryDim} />
         <Muted className="text-gold-dim">
@@ -92,7 +98,11 @@ function GrupoDestacado({ g, onPress }: { g: GrupoDelFeed; onPress: () => void }
       </Title>
       {/* `navy-soft` y no `navy-on`: a 16px, el #8292b0 sobre el navy queda en
           ~4.3:1, abajo del mínimo AA. */}
-      {g.ubicacion ? (
+      {g.pausa ? (
+        <Body className="mt-0.5 text-navy-soft" numberOfLines={2}>
+          En pausa · {g.pausa.charAt(0).toLowerCase()}{g.pausa.slice(1)}
+        </Body>
+      ) : g.ubicacion ? (
         <Body className="mt-0.5 text-navy-soft" numberOfLines={2}>
           {g.ubicacion}
         </Body>
@@ -203,6 +213,7 @@ export default function Dashboard() {
         hora_inicio: d.hora_inicio,
         ubicacion: d.ubicacion,
         lidero: true,
+        pausa: enPausaHoy(d) ? rangoPausa(d) : null,
       }));
     // Si además figura como participante de un grupo que lidera, no se repite:
     // manda la tarjeta de gestión.
@@ -216,10 +227,13 @@ export default function Dashboard() {
         hora_inicio: g.hora_inicio,
         ubicacion: g.ubicacion,
         lidero: false,
+        pausa: enPausaHoy(g) ? rangoPausa(g) : null,
       }));
-    // Primero el que toca antes: el día de la semana más cercano a hoy.
+    // Primero el que toca antes: el día de la semana más cercano a hoy. Los
+    // que están en pausa, al final.
     return [...lidero, ...participo].sort(
       (a, b) =>
+        Number(!!a.pausa) - Number(!!b.pausa) ||
         ((a.dia_semana - hoy + 7) % 7) - ((b.dia_semana - hoy + 7) % 7) ||
         a.hora_inicio.localeCompare(b.hora_inicio)
     );

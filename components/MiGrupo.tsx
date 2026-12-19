@@ -4,7 +4,8 @@ import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { formatHora, proximaReunion } from "../lib/date";
+import { formatHora } from "../lib/date";
+import { enPausaHoy, proximaReunionDelGrupo, rangoPausa } from "../lib/pausa";
 import { useMiGrupo, useReunionesDeMiGrupo } from "../lib/queries/miGrupo";
 import { acuarela, colors, fonts } from "../lib/theme";
 import { DIAS_SEMANA, MODALIDAD_LABEL, ReunionDeMiGrupo, SEXO_LABEL } from "../lib/types";
@@ -110,10 +111,21 @@ export function MiGrupoDetalle({ grupoId, titulo }: { grupoId?: string; titulo?:
     );
   }
 
-  const proxima = proximaReunion(
-    grupo.dia_semana,
+  const proxima = proximaReunionDelGrupo(
+    grupo,
     reuniones.map((r) => r.fecha)
   );
+  // Mismo panel que ve el líder (discipulado/[id].tsx): en pausa dice hasta
+  // cuándo en vez de anunciar la próxima.
+  const pausadoHoy = enPausaHoy(grupo);
+  const tituloPanel = !pausadoHoy
+    ? proxima.titulo
+    : grupo.pausa_hasta
+      ? `Vuelve el ${proxima.titulo.charAt(0).toLowerCase()}${proxima.titulo.slice(1)}`
+      : "Sin fecha de regreso";
+  const detallePanel = pausadoHoy
+    ? grupo.pausa_motivo?.trim() || rangoPausa(grupo)
+    : `${proxima.cuando}${grupo.ubicacion ? ` · ${grupo.ubicacion}` : ""}`;
   const nombre = grupo.nombre ?? grupo.descripcion_etaria ?? "Discipulado";
   const horario = `${DIAS_SEMANA[grupo.dia_semana]} · ${formatHora(grupo.hora_inicio)}${
     grupo.hora_fin ? `–${formatHora(grupo.hora_fin)}` : ""
@@ -180,18 +192,17 @@ export function MiGrupoDetalle({ grupoId, titulo }: { grupoId?: string; titulo?:
                 style={{ fontFamily: fonts.sansSemibold, letterSpacing: 1 }}
                 className="text-[11px] uppercase text-navy-soft"
               >
-                Próxima reunión
+                {pausadoHoy ? "En pausa" : "Próxima reunión"}
               </Text>
               <Text style={{ fontFamily: fonts.sansSemibold }} className="mt-0.5 text-base text-white">
-                {proxima.titulo}
+                {tituloPanel}
               </Text>
               <Text
                 numberOfLines={1}
                 style={{ fontFamily: fonts.sans }}
                 className="text-[13px] text-navy-soft"
               >
-                {proxima.cuando}
-                {grupo.ubicacion ? ` · ${grupo.ubicacion}` : ""}
+                {detallePanel}
               </Text>
             </View>
           </View>

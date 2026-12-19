@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
 import { Card, Chip, Label, Muted, Screen, Title } from "../../components/ui";
 import { formatHora } from "../../lib/date";
+import { enPausaHoy } from "../../lib/pausa";
 import { colors } from "../../lib/theme";
 import { DIAS_SEMANA } from "../../lib/types";
 import { useDiscipulados } from "../../lib/queries/discipulados";
@@ -35,6 +36,7 @@ export default function AdminDiscipulados() {
                 </Muted>
                 <View className="mt-3 flex-row flex-wrap items-center gap-2 border-t border-black/5 pt-3">
                   <Chip tone="navy">{d.sexo}</Chip>
+                  {enPausaHoy(d) && <Chip tone="neutral">En pausa</Chip>}
                   <View className="flex-row items-center gap-1">
                     <Ionicons name="person-outline" size={13} color={colors.outline} />
                     <Muted>{nombreProfile(d.discipulador_id)}</Muted>

@@ -21,6 +21,7 @@ import {
   startOfWeek,
   toISODate,
 } from "../../lib/date";
+import { enPausaEl } from "../../lib/pausa";
 import { colors, fonts } from "../../lib/theme";
 import { DIAS_SEMANA, DirectorioEntry } from "../../lib/types";
 import { useActividadesActivas } from "../../lib/queries/actividades";
@@ -287,6 +288,8 @@ function VistaSemana({
         const delDia = filtros.has("discipulado")
           ? discipulados
               .filter((d) => d.dia_semana === diaIdx)
+              // En pausa no se espera reunión; si igual se registró una, se muestra.
+              .filter((d) => !enPausaEl(d, fechaDia) || tieneReunion(d.id, fechaDia))
               .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
           : [];
         const eventosDia = filtros.has("evento")
@@ -392,6 +395,8 @@ function VistaMes({
       ? []
       : discipulados
           .filter((d) => d.dia_semana === fecha.getDay())
+          // En pausa no se espera reunión; si igual se registró una, se muestra.
+          .filter((d) => !enPausaEl(d, toISODate(fecha)) || tieneReunion(d.id, toISODate(fecha)))
           .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
   const eventosDe = (fechaISO: string) =>
     !filtros.has("evento")

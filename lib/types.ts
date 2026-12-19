@@ -72,6 +72,12 @@ export type Discipulado = {
   activo: boolean;
   motivo_baja: string | null;
   fecha_baja: string | null;
+  // Pausa (0048): rango sin reuniones esperadas (vacaciones, receso). No es
+  // una baja: el grupo sigue activo. `pausa_hasta` null = sin fecha de regreso.
+  // Para saber si está en pausa usar lib/pausa.ts, no comparar a mano.
+  pausa_desde: string | null; // "YYYY-MM-DD"
+  pausa_hasta: string | null; // "YYYY-MM-DD", inclusive
+  pausa_motivo: string | null;
   created_at: string;
   // Embed opcional del líder (se resuelve vía RLS; null si no es visible/asignado).
   // Con su ficha del padrón adentro: el nombre bueno es ese, no el de registro
@@ -96,6 +102,9 @@ export type MiGrupo = {
   ubicacion: string | null;
   enlace_virtual: string | null;
   discipulador: string | null;
+  pausa_desde: string | null;
+  pausa_hasta: string | null;
+  pausa_motivo: string | null;
 };
 
 // Reunión vista por un participante (RPC `reuniones_de_mi_grupo`, 0019):
