@@ -5,7 +5,7 @@ import { elegirFotoPerfil, urlFotoPerfil } from "../lib/storage";
 import { colors } from "../lib/theme";
 import { Avatar } from "./ui";
 
-const TAMANO = 72;
+const TAMANO = 96;
 
 // El avatar de la pantalla de Perfil, editable: tocarlo elige una foto o, si ya
 // hay una, ofrece cambiarla o quitarla.
@@ -64,10 +64,10 @@ export function FotoPerfilEditable({
         </View>
       )}
       <View
-        className="absolute -bottom-0.5 -right-0.5 h-7 w-7 items-center justify-center rounded-full border-2 border-white"
+        className="absolute -bottom-0.5 -right-0.5 h-8 w-8 items-center justify-center rounded-full border-2 border-white"
         style={{ backgroundColor: colors.primary }}
       >
-        <Ionicons name="camera" size={13} color="#fff" />
+        <Ionicons name="camera" size={15} color="#fff" />
       </View>
     </Pressable>
   );

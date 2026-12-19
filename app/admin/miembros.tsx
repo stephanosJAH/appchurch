@@ -1,24 +1,25 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, SectionList, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { Avatar, Body, Button, Card, Chip, Field, FondoDegradado, Label, Muted } from "../../components/ui";
-import { calcularEdad, formatHora } from "../../lib/date";
+import { formatHora } from "../../lib/date";
+import { urlFotoPerfil } from "../../lib/storage";
 import { colors, fonts } from "../../lib/theme";
-import { DIAS_SEMANA, Sexo } from "../../lib/types";
+import { DIAS_SEMANA, Miembro, Sexo } from "../../lib/types";
 import { useMiembros, useUpsertMiembro } from "../../lib/queries/miembros";
 import { useDiscipulados } from "../../lib/queries/discipulados";
 import { useCrearMiembroEnDiscipulado } from "../../lib/queries/participaciones";
 import { useMiembrosConCuenta } from "../../lib/queries/profiles";
-
+import { agruparPorApellido } from "../../lib/agruparPorApellido";
 
 export default function AdminMiembros() {
   const router = useRouter();
-  const { data: miembros = [], isLoading } = useMiembros();
+  const { data: miembros = [], isLoading, isError, refetch } = useMiembros();
   const { data: discipulados = [] } = useDiscipulados();
   // Qué fichas ya tienen cuenta enlazada: sus datos personales los autogestiona
   // la persona (0021), así que el admin edita sabiendo que la ficha tiene dueño.
-  const { data: conCuenta } = useMiembrosConCuenta();
+  const { data: conCuenta, isError: errorCuentas, refetch: recargarCuentas } = useMiembrosConCuenta();
   const crear = useCrearMiembroEnDiscipulado();
   const crearSuelto = useUpsertMiembro();
 
@@ -38,6 +39,9 @@ export default function AdminMiembros() {
 
   // Sobre lo filtrado, para que el conteo no contradiga a la lista de abajo.
   const totalConCuenta = filtrados.filter((m) => conCuenta?.has(m.id)).length;
+
+  const lista = useRef<SectionList<Miembro>>(null);
+  const secciones = useMemo(() => agruparPorApellido(filtrados), [filtrados]);
 
   const [showForm, setShowForm] = useState(false);
   const [nombre, setNombre] = useState("");
@@ -92,22 +96,32 @@ export default function AdminMiembros() {
       behavior={Platform.OS === "android" ? "padding" : undefined}
     >
       <FondoDegradado />
-      <FlatList
+      <Stack.Screen options={{
+        headerRight: () => (
+          <Button
+            size="sm"
+            title={showForm ? "Cancelar" : "+ Nuevo"}
+            variant={showForm ? "outline" : "primary"}
+            onPress={() => {
+              lista.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+              setShowForm((v) => !v);
+            }}
+          />
+        ),
+      }} />
+      <SectionList<Miembro>
+        ref={lista}
+        stickySectionHeadersEnabled={false}
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
-        data={filtrados}
+        sections={secciones}
         keyExtractor={(m) => m.id}
         ListHeaderComponent={
           <View className="mb-3">
-            <Button
-              title={showForm ? "Cancelar" : "+ Nuevo miembro"}
-              variant={showForm ? "outline" : "primary"}
-              onPress={() => setShowForm((v) => !v)}
-            />
             {showForm && (
-              <Card className="mt-3">
+              <Card className="mb-4">
                 <Field label="Nombre" value={nombre} onChangeText={setNombre} autoCapitalize="words" />
                 <Field label="Apellido" value={apellido} onChangeText={setApellido} autoCapitalize="words" />
                 <Field label="Teléfono" value={telefono} onChangeText={setTelefono} keyboardType="phone-pad" />
@@ -167,7 +181,7 @@ export default function AdminMiembros() {
                 <Button title="Guardar" onPress={guardar} loading={crear.isPending || crearSuelto.isPending} />
               </Card>
             )}
-            <View className="mt-4">
+            <View>
               <Field
                 icon="search-outline"
                 placeholder="Buscar por nombre o teléfono"
@@ -178,55 +192,78 @@ export default function AdminMiembros() {
                 returnKeyType="search"
               />
             </View>
-            <Label className={conCuenta ? "" : "mb-2"}>Miembros ({filtrados.length})</Label>
-            {/* Recién cuando llegó el dato: si no, diría «0 con cuenta» mientras carga. */}
-            {conCuenta && (
-              <Muted className="mb-2 mt-1">
-                {totalConCuenta} con cuenta en la app · {filtrados.length - totalConCuenta} sin
-                cuenta
-              </Muted>
+            {!isLoading && !isError && (
+              <Body style={{ fontFamily: fonts.sansBold, color: colors.primary }}>
+                {filtrados.length} {filtrados.length === 1 ? "miembro" : "miembros"}
+              </Body>
+            )}
+            {conCuenta && !isLoading && !isError && (
+              <Muted>{totalConCuenta} con cuenta · {filtrados.length - totalConCuenta} sin cuenta</Muted>
+            )}
+            {errorCuentas && (
+              <Button title="Reintentar carga de cuentas" variant="outline" size="sm" onPress={() => recargarCuentas()} />
             )}
           </View>
         }
-        renderItem={({ item }) => {
-          const edad = calcularEdad(item.fecha_nacimiento);
-          const detalle = [edad != null ? `${edad} años` : null, item.telefono]
-            .filter(Boolean)
-            .join(" · ");
-          const tieneCuenta = conCuenta?.has(item.id) ?? false;
+        renderSectionHeader={({ section }) => (
+          <Body accessibilityRole="header" className="mb-1.5 ml-2 mt-2"
+            style={{ fontFamily: fonts.sansBold, color: colors.primary }}>
+            {section.title}
+          </Body>
+        )}
+        renderItem={({ item, index, section }) => {
+          const tieneCuenta = conCuenta?.has(item.id);
+          const ultima = index === section.data.length - 1;
+          const tono = item.id.charCodeAt(0) % 2 ? "gold" : "navy";
           return (
             <Pressable
+              accessibilityRole="button"
               onPress={() => router.push({ pathname: "/miembro/[id]", params: { id: item.id } })}
-              className="active:opacity-70"
+              className={`bg-white px-4 active:opacity-70 ${index === 0 ? "rounded-t-2xl" : ""} ${ultima ? "rounded-b-2xl" : ""}`}
             >
-              <Card className="mb-2.5 flex-row items-center gap-3 py-3.5">
-                <Avatar name={item.nombre} size={38} tone="gold" />
+              <View className="flex-row items-center gap-3 py-3">
+                <Avatar name={item.nombre} foto={urlFotoPerfil(conCuenta?.get(item.id))} size={44} tone={tono} />
                 <View className="flex-1">
                   <View className="flex-row items-center gap-2">
-                    <Body 
-                      className="shrink text-ink" 
-                      style={{ fontFamily: fonts.sansBold}}
-                      numberOfLines={1}
-                    >
-                      {item.nombre} {item.apellido ?? ""}
+                    <Body className="shrink" style={{ fontFamily: fonts.sansBold, color: colors.primary, lineHeight: 22 }}>
+                      {item.nombre} {item.apellido}
                     </Body>
                     <Chip tone="neutral">{item.sexo}</Chip>
                   </View>
-                  {/* {edad ? <Muted> <Ionicons name="calendar" size={12} color={colors.outline} /> {`${edad} años`}</Muted> : null} */}
-                  {item.telefono ? <Muted> <Ionicons name="call" size={12} color={colors.outline} /> {item.telefono }</Muted> : null}
+                  <View className="flex-row flex-wrap items-center gap-x-3">
+                    {tieneCuenta !== undefined && (
+                      <View className="flex-row items-center gap-1.5">
+                        <View className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: tieneCuenta ? colors.success : colors.outlineVariant }} />
+                        <Muted style={{ color: colors.onSurfaceVariant }}>
+                          {tieneCuenta ? "Con cuenta" : "Sin cuenta"}
+                        </Muted>
+                      </View>
+                    )}
+                    {item.telefono ? (
+                      <Muted style={{ color: colors.onSurfaceVariant }}>
+                        <Ionicons name="call-outline" size={12} /> {item.telefono}
+                      </Muted>
+                    ) : null}
+                  </View>
                 </View>
-                {tieneCuenta && <Chip tone="success">C</Chip>}
                 <Ionicons name="chevron-forward" size={16} color={colors.outline} />
-              </Card>
+              </View>
+              {!ultima && <View className="ml-14 h-px bg-black/5" />}
             </Pressable>
           );
         }}
         ListEmptyComponent={
-          !isLoading ? (
+          isLoading ? <ActivityIndicator color={colors.primary} /> : isError ? (
             <Card>
-              <Muted>{q ? "Nadie coincide con la búsqueda." : "No hay miembros cargados."}</Muted>
+              <Muted className="mb-3">No se pudieron cargar los miembros.</Muted>
+              <Button title="Reintentar" onPress={() => refetch()} />
             </Card>
-          ) : undefined
+          ) : (
+            <Card>
+              <Muted>{q.trim() ? "Nadie coincide con la búsqueda." : "No hay miembros cargados."}</Muted>
+            </Card>
+          )
         }
       />
     </KeyboardAvoidingView>

@@ -19,10 +19,12 @@ type Pestana = {
   href: Href;
 };
 
+export const TITULO_GRUPOS = "Mis grupos";
+
 export const PESTANAS: Pestana[] = [
   { name: "index", title: "Inicio", icon: "grid-outline", href: "/(tabs)" },
   { name: "calendario", title: "Calendario", icon: "calendar-outline", href: "/(tabs)/calendario" },
-  { name: "discipulado", title: "Mi discipulado", icon: "people-outline", href: "/(tabs)/discipulado" },
+  { name: "discipulado", title: TITULO_GRUPOS, icon: "people-outline", href: "/(tabs)/discipulado" },
   { name: "actividades", title: "Actividades", icon: "megaphone-outline", href: "/(tabs)/actividades" },
   { name: "perfil", title: "Perfil", icon: "person-outline", href: "/(tabs)/perfil" },
 ];

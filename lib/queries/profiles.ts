@@ -53,18 +53,18 @@ export function useProfiles() {
 // `profiles` directo para no disparar una llamada por fila de la lista.
 //
 // Solo tiene sentido para admin: `prof_select` (0002) deja a los demás ver
-// únicamente su propio perfil, así que para un obrero el set vendría casi
+// únicamente su propio perfil, así que para un obrero el mapa vendría casi
 // vacío. Es una omisión, no una fuga — igual usalo solo en pantallas de admin.
 export function useMiembrosConCuenta() {
   return useQuery({
     queryKey: profilesKeys.miembrosConCuenta,
-    queryFn: async (): Promise<Set<string>> => {
+    queryFn: async (): Promise<Map<string, string | null>> => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("miembro_id")
+        .select("miembro_id, foto_path")
         .not("miembro_id", "is", null);
       if (error) throw error;
-      return new Set((data ?? []).map((p) => p.miembro_id as string));
+      return new Map((data ?? []).map((p) => [p.miembro_id as string, p.foto_path]));
     },
   });
 }
