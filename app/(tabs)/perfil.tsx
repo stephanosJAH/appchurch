@@ -8,6 +8,7 @@ import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { EliminarCuentaButton } from "../../components/EliminarCuenta";
 import { FotoMinisterio } from "../../components/FotoMinisterio";
 import { FotoPerfilEditable } from "../../components/FotoPerfil";
+import { VersionApp } from "../../components/VersionApp";
 import { Avatar, Body, Button, Card, Chip, Display, Headline, Label, Muted, Screen } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { formatMoneda, toISODate } from "../../lib/date";
@@ -365,6 +366,7 @@ export default function Perfil() {
             />
             <Muted>UPAMPI</Muted>
           </Pressable>
+          <VersionApp />
         </View>
       </ScrollView>
     </Screen>
