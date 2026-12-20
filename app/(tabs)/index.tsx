@@ -1,6 +1,7 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
@@ -13,13 +14,13 @@ import { EventosSemana, eventosDeLaSemana } from "../../components/EventosSemana
 import { Paneles } from "../../components/Paneles";
 import { UltimaPredicacion } from "../../components/Predicaciones";
 import { RedesSociales } from "../../components/RedesSociales";
-import { ReunionDestacada } from "../../components/ReunionDestacada";
+import { FotoMinisterio } from "../../components/FotoMinisterio";
+import { useMisMinisterios } from "../../lib/queries/ministerios";
+import { ReunionDestacada, useReunionDestacada } from "../../components/ReunionDestacada";
 import { SaludoCard } from "../../components/SaludoCard";
 import {
   Body,
-  Button,
   Card,
-  Chip,
   Label,
   Muted,
   Screen,
@@ -44,7 +45,7 @@ const VENTANA_CUMPLES = 30;
 
 // El discipulado propio son dos orígenes distintos —la tabla `discipulados`
 // para el que uno lidera y el RPC `mi_grupo` para el que uno cursa como
-// discípulo— normalizados acá, igual que en la pestaña "Mi discipulado".
+// discípulo— normalizados acá, igual que en la pestaña "Mis grupos".
 type GrupoDelFeed = {
   id: string;
   titulo: string;
@@ -56,61 +57,27 @@ type GrupoDelFeed = {
   pausa: string | null;
 };
 
-// El ancla del feed: la única tarjeta navy plena. El discipulado es el
-// compromiso fijo de la semana —lo tuyo—, y las actividades y eventos de la
-// iglesia quedan como filas claras debajo; el peso de la tinta es el que separa
-// una cosa de la otra.
-//
-// No usa `Card`: su `bg-surface` blanco chocaría con el navy (dos clases de
-// fondo en el mismo className no garantizan cuál gana), igual que en
-// components/SaludoCard.tsx. El degradado es el nativo de RN 0.86
-// (`experimental_backgroundImage`), con el extremo oscuro de piso si no está.
-function GrupoDestacado({ g, onPress }: { g: GrupoDelFeed; onPress: () => void }) {
+function FilaGrupo({ titulo, detalle, imagen, pausa, onPress }: {
+  titulo: string;
+  detalle: string;
+  imagen?: string | null;
+  pausa?: boolean;
+  onPress: () => void;
+}) {
   return (
-    <View
-      style={[
-        cardShadow,
-        {
-          backgroundColor: acuarela.degradeOscuro,
-          experimental_backgroundImage: `linear-gradient(120deg, ${acuarela.degradeOscuro} 14%, ${acuarela.degradeClaro} 100%)`,
-        },
-      ]}
-      className="mb-4 overflow-hidden rounded-2xl p-5"
-    >
-      {/* El emblema que antes ocupaba la banda de 112px: ahora sangra por la
-          esquina al 10%, sin comerse un tercio de la tarjeta. La cruz sale de
-          MaterialCommunityIcons porque Ionicons no tiene una. */}
-      <View pointerEvents="none" style={{ position: "absolute", right: -20, bottom: -30 }} className="opacity-10">
-        <MaterialCommunityIcons name="cross" size={150} color={colors.tertiaryDim} />
+    <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3 active:opacity-70">
+      <FotoMinisterio nombre={titulo} imagenUrl={imagen ?? null} size={42} />
+      <View className="flex-1">
+        <Title numberOfLines={2}>{titulo}</Title>
+        {detalle ? (
+          <View className="mt-0.5 flex-row items-center gap-1.5">
+            <Ionicons name={pausa ? "pause-circle-outline" : "calendar-outline"} size={14} color={colors.primary} />
+            <Muted className="flex-1" style={{ color: colors.onSurfaceVariant }}>{detalle}</Muted>
+          </View>
+        ) : null}
       </View>
-      <View className="flex-row gap-2">
-        <Chip tone="gold">{g.lidero ? "Tu discipulado" : "Donde participás"}</Chip>
-        {g.pausa ? <Chip tone="neutral">En pausa</Chip> : null}
-      </View>
-      <View className="mt-3.5 flex-row items-center gap-1.5">
-        <Ionicons name="calendar-outline" size={15} color={colors.tertiaryDim} />
-        <Muted className="text-gold-dim">
-          {DIAS_SEMANA[g.dia_semana]}, {formatHora(g.hora_inicio)}
-        </Muted>
-      </View>
-      <Title numberOfLines={2} className="mt-1 text-white" style={{ fontSize: 23, lineHeight: 30 }}>
-        {g.titulo}
-      </Title>
-      {/* `navy-soft` y no `navy-on`: a 16px, el #8292b0 sobre el navy queda en
-          ~4.3:1, abajo del mínimo AA. */}
-      {g.pausa ? (
-        <Body className="mt-0.5 text-navy-soft" numberOfLines={2}>
-          En pausa · {g.pausa.charAt(0).toLowerCase()}{g.pausa.slice(1)}
-        </Body>
-      ) : g.ubicacion ? (
-        <Body className="mt-0.5 text-navy-soft" numberOfLines={2}>
-          {g.ubicacion}
-        </Body>
-      ) : null}
-      <View className="mt-4 self-start">
-        <Button title="Ver detalles" variant="goldContainer" onPress={onPress} />
-      </View>
-    </View>
+      <Ionicons name="chevron-forward" size={17} color={colors.outline} />
+    </Pressable>
   );
 }
 
@@ -151,6 +118,9 @@ function Separador() {
 export default function Dashboard() {
   const router = useRouter();
   const { profile, isAdmin, esObrero } = useAuth();
+  const enFoco = useIsFocused();
+  const reunion = useReunionDestacada();
+  const { data: ministerios = [], isLoading: cargandoMinisterios } = useMisMinisterios();
   const nombre = (profile?.nombre_completo ?? "").split(" ")[0] || "hermano";
 
   // Selector de header "Inicio"/"Nosotros": corre el panel activo a la vista
@@ -240,7 +210,7 @@ export default function Dashboard() {
   }, [discipulados, participaciones, profile?.id, hoy]);
 
   // Con la consulta de líder deshabilitada (miembro) `cargandoLidero` da false.
-  const cargando = cargandoLidero || cargandoParticipo;
+  const cargando = cargandoLidero || cargandoParticipo || cargandoMinisterios;
   // Para "Registrar reunión": el RPC valida es_discipulador_de, así que el
   // acceso rápido apunta al primero que lidera, no a uno donde solo participa.
   const primeroQueLidero = misGrupos.find((g) => g.lidero);
@@ -264,16 +234,16 @@ export default function Dashboard() {
 
   return (
     <Screen>
-      {/* El degradado del fondo lo pone `Screen` (components/ui.tsx), igual que
-          en el resto de la app. `AppBar` es transparente para que arranque en
-          el borde de la pantalla y no debajo de la barra. */}
-      <AppBar activeTab={tab} onTabChange={setTab} />
+      {enFoco && <StatusBar style="light" />}
+      <View style={{ backgroundColor: acuarela.medianoche }}>
+        <AppBar sobreAzul activeTab={tab} onTabChange={setTab} />
+      </View>
 
       <Paneles index={tab === "inicio" ? 0 : 1} onIndexChange={onIndexChange} carruseles={carruseles}>
         {/* Panel "Inicio": feed */}
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -285,124 +255,129 @@ export default function Dashboard() {
           }
         >
 
-          {/* Saludo del día */}
-          <SaludoCard nombre={nombre} className="mb-6" />
+          <SaludoCard nombre={nombre} conReunion={!!reunion} />
+          {reunion && <ReunionDestacada reunion={reunion} />}
 
-          {/* La reunión del domingo: PDF y notas a un toque durante el culto.
-              Se esconde sola si no hay ninguna de esta semana. */}
-          <ReunionDestacada className="mb-6" />
-
-          {/* Anuncios: lo que la iglesia o el ministerio quiere avisar.
-              Va bien arriba porque es lo más perecedero del feed; la
-              sección se esconde sola cuando no hay ninguno. */}
-          <AnunciosFeed className="mb-6 mt-3" />
-
-          {/* El discipulado propio — con su fantasma mientras carga */}
-          {cargando && <SkeletonCard accion="boton" style={{ marginBottom: 24 }} />}
-
-          <Label className="mb-2 flex-row items-end">Discipulados</Label>
-          {/* Mis grupos */}
-          {!cargando &&
-            misGrupos.map((g) => (
-              <GrupoDestacado
-                key={g.id}
-                g={g}
-                onPress={() =>
-                  g.lidero
-                    ? router.push(`/discipulado/${g.id}`)
-                    : router.push({ pathname: "/mi-grupo/[id]", params: { id: g.id } })
-                }
-              />
-            ))}
-
-          {/* Sin grupo, el bloque quedaría en blanco: se explica por qué. */}
-          {!cargando && misGrupos.length === 0 && (
-            <Card className="mb-6">
-              <Title className="text-base">Todavía no estás en un discipulado</Title>
-              <Body className="mt-2">
-                {esObrero
-                  ? "No tenés un grupo a cargo ni participás de uno. Pedile a un admin que te asigne el discipulado que liderás."
-                  : "Cuando tu discipulador te sume a su grupo vas a ver acá el día, el horario y el lugar de la próxima reunión."}
-              </Body>
-            </Card>
-          )}
-
-          {/* Cumpleaños próximos de toda la congregación */}
-          <CumplesSection
-            miembros={directorio}
-            titulo="Cumpleaños"
-            dentroDe={VENTANA_CUMPLES}
-            className="mb-6 mt-3"
-            cargando={cargandoDirectorio}
-            max={3}
-            onVerTodos={() => router.push("/cumpleanos")}
-          />
-
-          {/* Actividades semanales que tocan hoy (carrusel) */}
-          <ActividadesHoy
-            actividades={actividades}
-            swipeGesture={carruselActividades}
-            className="mb-6 mt-3"
-            cargando={cargandoActividades}
-          />
-
-          {/* Eventos de la semana (carrusel lunes→domingo) */}
-          <EventosSemana
-            eventos={eventos}
-            swipeGesture={carruselEventos}
-            className="mb-6 mt-3"
-            cargando={cargandoEventos}
-          />
-
-          {/* Última predicación del canal de YouTube. Es un punto fijo del
-              feed —se dibuja siempre, con datos o sin ellos—, por eso su
-              separador no va condicionado a nada. */}
-          <UltimaPredicacion className="mb-6 mt-3" />
-
-          {/* Redes de la iglesia: cierre fijo del feed. */}
-          <RedesSociales className="mb-6 mt-3" />
-
-          {/* Accesos rápidos 
-          {hayAccesos && <Separador />}
-          <View className="mb-6 gap-3">
-            {/* Registrar reunión es gestión de grupo (el RPC valida
-                es_discipulador_de): solo obrero/admin, nunca un miembro. 
-            {esObrero && (
-              <QuickAction
-                icon="add-circle-outline"
-                title="Registrar reunión"
-                subtitle="Asistencia, ofrenda y tema"
-                onPress={() =>
-                  primeroQueLidero
-                    ? router.push({
-                        pathname: "/reunion/nueva",
-                        params: { discipuladoId: primeroQueLidero.id },
-                      })
-                    : router.push("/(tabs)/discipulado")
-                }
-              />
+          <View className="mt-5 px-4">
+            <AnunciosFeed className="mb-6" />
+            <Label className="mb-2 ml-1">Mis grupos</Label>
+            {cargando ? (
+              <SkeletonCard style={{ marginBottom: 24 }} />
+            ) : misGrupos.length || ministerios.length ? (
+              <View className="mb-6 rounded-2xl bg-white px-3.5" style={cardShadow}>
+                {misGrupos.map((g, i) => (
+                  <View key={g.id}>
+                    {i > 0 && <View className="h-px bg-black/5" />}
+                    <FilaGrupo
+                      titulo={g.titulo}
+                      pausa={!!g.pausa}
+                      detalle={g.pausa ? "En pausa · " + g.pausa :
+                        [DIAS_SEMANA[g.dia_semana], formatHora(g.hora_inicio), g.ubicacion].filter(Boolean).join(" · ")}
+                      onPress={() => g.lidero
+                        ? router.push(`/discipulado/${g.id}`)
+                        : router.push({ pathname: "/mi-grupo/[id]", params: { id: g.id } })}
+                    />
+                  </View>
+                ))}
+                {ministerios.map((m, i) => (
+                  <View key={m.id}>
+                    {(i > 0 || misGrupos.length > 0) && <View className="h-px bg-black/5" />}
+                    <FilaGrupo
+                      titulo={m.nombre}
+                      imagen={m.imagen_url}
+                      detalle={m.dia_semana == null ? "" :
+                        [DIAS_SEMANA[m.dia_semana], formatHora(m.hora_inicio)].filter(Boolean).join(" · ")}
+                      onPress={() => router.push({ pathname: "/ministerio/[id]", params: { id: m.id } })}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Card className="mb-6">
+                <Title className="text-base">Todavía no estás en un grupo</Title>
+                <Body className="mt-2">
+                  Cuando te sumes a un discipulado o ministerio, vas a ver acá sus reuniones.
+                </Body>
+              </Card>
             )}
-            {isAdmin && (
-              <QuickAction
-                icon="megaphone-outline"
-                title="Nueva actividad"
-                subtitle="Programar evento o reunión"
-                onPress={() => router.push("/actividad/editar")}
-              />
-            )}
-            {isAdmin && (
-              <QuickAction
-                icon="person-add-outline"
-                title="Añadir miembro"
-                subtitle="Registrar nueva persona"
-                onPress={() => router.push("/admin/miembros")}
-              />
-            )}
-          </View>*/}
+
+            {/* Cumpleaños próximos de toda la congregación */}
+            <CumplesSection
+              miembros={directorio}
+              titulo="Cumpleaños"
+              dentroDe={VENTANA_CUMPLES}
+              className="mb-6 mt-3"
+              cargando={cargandoDirectorio}
+              max={3}
+              onVerTodos={() => router.push("/cumpleanos")}
+            />
+
+            {/* Actividades semanales que tocan hoy (carrusel) */}
+            <ActividadesHoy
+              actividades={actividades}
+              swipeGesture={carruselActividades}
+              className="mb-6 mt-3"
+              cargando={cargandoActividades}
+            />
+
+            {/* Eventos de la semana (carrusel lunes→domingo) */}
+            <EventosSemana
+              eventos={eventos}
+              swipeGesture={carruselEventos}
+              className="mb-6 mt-3"
+              cargando={cargandoEventos}
+            />
+
+            {/* Última predicación del canal de YouTube. Es un punto fijo del
+                feed —se dibuja siempre, con datos o sin ellos—, por eso su
+                separador no va condicionado a nada. */}
+            <UltimaPredicacion className="mb-6 mt-3" />
+
+            {/* Redes de la iglesia: cierre fijo del feed. */}
+            <RedesSociales className="mb-6 mt-3" />
+
+            {/* Accesos rápidos
+            {hayAccesos && <Separador />}
+            <View className="mb-6 gap-3">
+              {/* Registrar reunión es gestión de grupo (el RPC valida
+                  es_discipulador_de): solo obrero/admin, nunca un miembro.
+              {esObrero && (
+                <QuickAction
+                  icon="add-circle-outline"
+                  title="Registrar reunión"
+                  subtitle="Asistencia, ofrenda y tema"
+                  onPress={() =>
+                    primeroQueLidero
+                      ? router.push({
+                          pathname: "/reunion/nueva",
+                          params: { discipuladoId: primeroQueLidero.id },
+                        })
+                      : router.push("/(tabs)/discipulado")
+                  }
+                />
+              )}
+              {isAdmin && (
+                <QuickAction
+                  icon="megaphone-outline"
+                  title="Nueva actividad"
+                  subtitle="Programar evento o reunión"
+                  onPress={() => router.push("/actividad/editar")}
+                />
+              )}
+              {isAdmin && (
+                <QuickAction
+                  icon="person-add-outline"
+                  title="Añadir miembro"
+                  subtitle="Registrar nueva persona"
+                  onPress={() => router.push("/admin/miembros")}
+                />
+              )}
+            </View>*/}
+          </View>
         </ScrollView>
 
         {/* Panel "Nosotros": directorio */}
-        <DirectorioList />
+        <DirectorioList sobreAzul />
       </Paneles>
     </Screen>
   );

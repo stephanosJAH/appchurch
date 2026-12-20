@@ -1,9 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useIsFocused, useRouter } from "expo-router";
+import { Children, type ReactNode, useEffect, useMemo, useState } from "react";
+import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 import { EtiquetaMinisterio } from "../../components/SelectorAlcance";
-import { AppBar } from "../../components/AppBar";
+import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { CumpleRow } from "../../components/Cumples";
 import { Body, Card, Chip, Label, Muted, Screen, Title } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
@@ -22,16 +24,35 @@ import {
   toISODate,
 } from "../../lib/date";
 import { enPausaEl } from "../../lib/pausa";
-import { colors, fonts } from "../../lib/theme";
+import { acuarela, cardShadow, colors, fonts } from "../../lib/theme";
 import { DIAS_SEMANA, DirectorioEntry } from "../../lib/types";
 import { useActividadesActivas } from "../../lib/queries/actividades";
 import { useDirectorio } from "../../lib/queries/directorio";
 import { useDiscipulados } from "../../lib/queries/discipulados";
-import { useEventosVigentes } from "../../lib/queries/eventos";
+import { useEventosCalendario } from "../../lib/queries/eventos";
 import { useReunionesMes, useReunionesSemana } from "../../lib/queries/reuniones";
 
 function rango(d: Date) {
   return d.toLocaleDateString("es-AR", { day: "2-digit", month: "short" });
+}
+
+function tituloPeriodo(vista: Vista, fecha: Date) {
+  if (vista === "mes") {
+    const mes = formatMesAnio(fecha);
+    return mes.charAt(0).toUpperCase() + mes.slice(1);
+  }
+  const lunes = startOfWeek(fecha);
+  const domingo = addDays(lunes, 6);
+  if (lunes.getMonth() !== domingo.getMonth()) return rango(lunes) + " – " + rango(domingo);
+  const mes = lunes.toLocaleDateString("es-AR", { month: "long" });
+  return lunes.getDate() + " – " + domingo.getDate() + " de " + mes;
+}
+
+function moverFecha(fecha: Date, vista: Vista, paso: number) {
+  if (vista === "semana") return addDays(fecha, paso * 7);
+  const mes = addMonths(fecha, paso);
+  mes.setDate(Math.min(fecha.getDate(), endOfMonth(mes).getDate()));
+  return mes;
 }
 
 const ORDEN_SEMANA = [1, 2, 3, 4, 5, 6, 0]; // lunes..domingo
@@ -49,10 +70,33 @@ const CATEGORIAS: { key: Categoria; label: string; color: string }[] = [
 ];
 
 export default function Calendario() {
-  const router = useRouter();
+  const enFoco = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const [fecha, setFecha] = useState(() => new Date());
   const { isAdmin } = useAuth();
   const [vista, setVista] = useState<Vista>("semana");
   const [filtros, setFiltros] = useState<Set<Categoria>>(() => new Set(CATEGORIAS.map((c) => c.key)));
+
+  // Las pestañas quedan montadas: al volver, descartamos el período explorado.
+  useEffect(() => {
+    if (!enFoco) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const volverAHoy = () => {
+      clearTimeout(timer);
+      const ahora = new Date();
+      setFecha(ahora);
+      const medianoche = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1);
+      timer = setTimeout(volverAHoy, medianoche.getTime() - ahora.getTime());
+    };
+    volverAHoy();
+    const sub = AppState.addEventListener("change", estado => {
+      if (estado === "active") volverAHoy();
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [enFoco]);
 
   const toggleFiltro = (c: Categoria) =>
     setFiltros((prev) => {
@@ -63,7 +107,9 @@ export default function Calendario() {
     });
 
   const { data: discipulados = [] } = useDiscipulados();
-  const { data: eventos = [] } = useEventosVigentes();
+  const inicio = startOfWeek(vista === "semana" ? fecha : startOfMonth(fecha));
+  const fin = vista === "semana" ? addDays(inicio, 7) : addDays(startOfWeek(endOfMonth(fecha)), 7);
+  const { data: eventos = [] } = useEventosCalendario(inicio.toISOString(), fin.toISOString());
   const { data: actividades = [] } = useActividadesActivas();
 
   // Cumpleaños de toda la congregación (directorio, visible a todo miembro activo).
@@ -71,37 +117,46 @@ export default function Calendario() {
 
   return (
     <Screen>
-      <AppBar title={isAdmin ? "Calendario general" : "Mi calendario"} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-        <View className="mb-4">
-          <Muted>
-            {isAdmin
-              ? "Todos los discipulados, reuniones y actividades"
-              : "Tus discipulados y las actividades de la iglesia"}
-          </Muted>
+      {enFoco && <StatusBar style="light" />}
+      <View style={{ height: insets.top, backgroundColor: acuarela.medianoche }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+        <FondoEncabezado>
+          <View className="px-4 pt-5" style={{ paddingBottom: 48 }}>
+            <View className="self-start">
+              <Text accessibilityRole="header" style={{ fontFamily: fonts.sansBold, fontSize: 16, lineHeight: 24, color: "#fff" }}>
+                {isAdmin ? "Calendario general" : "Mi calendario"}
+              </Text>
+              <View className="mt-1 h-[3px] rounded-full bg-gold" />
+            </View>
+            <Muted className="mt-3" style={{ color: "#fff" }}>
+              {isAdmin
+                ? "Todos los discipulados, reuniones y actividades"
+                : "Tus discipulados y las actividades de la iglesia"}
+            </Muted>
+            <View className="mt-4 flex-row items-center gap-2">
+              <Flecha paso={-1} vista={vista} onPress={() => setFecha(d => moverFecha(d, vista, -1))} />
+              <Text accessibilityLiveRegion="polite" className="flex-1 text-center text-white"
+                style={{ fontFamily: fonts.serifBold, fontSize: 21, lineHeight: 26, color: "#fff" }}>
+                {tituloPeriodo(vista, fecha)}
+              </Text>
+              <Flecha paso={1} vista={vista} onPress={() => setFecha(d => moverFecha(d, vista, 1))} />
+            </View>
+          </View>
+        </FondoEncabezado>
+        <View className="px-4" style={{ marginTop: -25 }}>
+          <Toggle vista={vista} onChange={(nuevaVista) => {
+            setFecha(new Date());
+            setVista(nuevaVista);
+          }} />
+          <FiltroBar activos={filtros} onToggle={toggleFiltro} />
+          {vista === "semana" ? (
+            <VistaSemana inicio={inicio} discipulados={discipulados} eventos={eventos}
+              actividades={actividades} miembros={miembros} filtros={filtros} />
+          ) : (
+            <VistaMes refMes={fecha} setFecha={setFecha} discipulados={discipulados} eventos={eventos}
+              actividades={actividades} miembros={miembros} filtros={filtros} />
+          )}
         </View>
-
-        <Toggle vista={vista} onChange={setVista} />
-
-        <FiltroBar activos={filtros} onToggle={toggleFiltro} />
-
-        {vista === "semana" ? (
-          <VistaSemana
-            discipulados={discipulados}
-            eventos={eventos}
-            actividades={actividades}
-            miembros={miembros}
-            filtros={filtros}
-          />
-        ) : (
-          <VistaMes
-            discipulados={discipulados}
-            eventos={eventos}
-            actividades={actividades}
-            miembros={miembros}
-            filtros={filtros}
-          />
-        )}
       </ScrollView>
     </Screen>
   );
@@ -109,21 +164,34 @@ export default function Calendario() {
 
 /* ============================ Toggle semana / mes ============================ */
 
+function Flecha({ paso, vista, onPress }: { paso: number; vista: Vista; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button"
+      accessibilityLabel={(vista === "semana" ? "Semana" : "Mes") + (paso < 0 ? " anterior" : " siguiente")}
+      onPress={onPress} hitSlop={5} style={{ backgroundColor: "rgba(255,255,255,0.18)" }}
+      className="h-9 w-9 items-center justify-center rounded-full active:opacity-70">
+      <Ionicons name={paso < 0 ? "chevron-back" : "chevron-forward"} size={19} color="#fff" />
+    </Pressable>
+  );
+}
+
 function Toggle({ vista, onChange }: { vista: Vista; onChange: (v: Vista) => void }) {
   const opciones: { key: Vista; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { key: "semana", label: "Semana", icon: "calendar-outline" },
     { key: "mes", label: "Mes", icon: "grid-outline" },
   ];
   return (
-    <View className="mb-5 flex-row rounded-lg border border-black/10 bg-surface-mid p-1">
+    <View style={cardShadow} className="mb-4 flex-row rounded-xl bg-white p-1">
       {opciones.map((o) => {
         const activo = vista === o.key;
         return (
           <Pressable
             key={o.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activo }}
             onPress={() => onChange(o.key)}
             style={activo ? { backgroundColor: colors.primary } : undefined}
-            className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-md px-3 py-2 ${
+            className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 ${
               activo ? "" : "active:opacity-70"
             }`}
           >
@@ -142,19 +210,21 @@ function Toggle({ vista, onChange }: { vista: Vista; onChange: (v: Vista) => voi
 
 function FiltroBar({ activos, onToggle }: { activos: Set<Categoria>; onToggle: (c: Categoria) => void }) {
   return (
-    <View className="mb-5 flex-row flex-wrap gap-2">
+    <View className="mb-5 flex-row flex-wrap justify-between">
       {CATEGORIAS.map((cat) => {
         const on = activos.has(cat.key);
         return (
           <Pressable
             key={cat.key}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
             onPress={() => onToggle(cat.key)}
-            style={
-              on
-                ? { backgroundColor: cat.color + "1A", borderColor: cat.color }
-                : { borderColor: colors.hairline }
-            }
-            className="flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-70"
+            style={{
+              width: "48%",
+              backgroundColor: on ? cat.color + "1A" : "transparent",
+              borderColor: on ? cat.color : colors.hairline,
+            }}
+            className="mb-2 flex-row items-center gap-1.5 rounded-full border px-3 py-2 active:opacity-70"
           >
             <View
               className="h-2 w-2 rounded-full"
@@ -162,7 +232,7 @@ function FiltroBar({ activos, onToggle }: { activos: Set<Categoria>; onToggle: (
             />
             <Body
               className={on ? "text-ink" : "text-ink-muted"}
-              style={{ fontFamily: fonts.sansSemibold, fontSize: 13 }}
+              style={{ fontFamily: fonts.sansSemibold, flexShrink: 1, fontSize: 14 }}
             >
               {cat.label}
             </Body>
@@ -175,6 +245,30 @@ function FiltroBar({ activos, onToggle }: { activos: Set<Categoria>; onToggle: (
 
 /* ============================ Tarjetas reutilizables ============================ */
 
+function AgendaDia({ children }: { children: ReactNode }) {
+  const filas = Children.toArray(children);
+  return (
+    <View className="overflow-hidden rounded-2xl bg-white">
+      {filas.map((fila, i) => (
+        <View key={i}>
+          {i > 0 && <View className="mx-4 h-px bg-black/5" />}
+          {fila}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Hora({ hora }: { hora: string }) {
+  return (
+    <View className="border-r border-black/10 pr-3">
+      <View className="rounded-md bg-surface-mid px-2 py-1">
+        <Muted style={{ color: colors.primary, fontFamily: fonts.sansSemibold }}>{formatHora(hora)}</Muted>
+      </View>
+    </View>
+  );
+}
+
 function DiscipuladoRow({
   d,
   registrada,
@@ -186,20 +280,18 @@ function DiscipuladoRow({
 }) {
   return (
     <Pressable onPress={onPress} className="active:opacity-80">
-      <Card className="flex-row items-center justify-between py-4">
+      <View className="flex-row items-center justify-between px-4 py-3">
         <View className="flex-1 flex-row items-center gap-3">
-          <View className="items-center rounded-md bg-surface-mid px-2.5 py-1.5">
-            <Muted className="text-navy">{formatHora(d.hora_inicio)}</Muted>
-          </View>
+          <Hora hora={d.hora_inicio} />
           <View className="flex-1">
-            <Title numberOfLines={1} className="text-base">
+            <Title style={{ fontSize: 17, lineHeight: 22 }}>
               {d.nombre ?? d.descripcion_etaria ?? "Discipulado"}
             </Title>
             <Muted className="capitalize">{d.modalidad}</Muted>
           </View>
         </View>
         <Chip tone={registrada ? "success" : "neutral"}>{registrada ? "Registrada" : "Pendiente"}</Chip>
-      </Card>
+      </View>
     </Pressable>
   );
 }
@@ -207,18 +299,16 @@ function DiscipuladoRow({
 function EventoRow({ e, onPress }: { e: import("../../lib/types").Evento; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} className="active:opacity-80">
-      <Card className="flex-row items-center gap-3 py-4">
+      <View className="flex-row items-center gap-3 px-4 py-3">
         <View className="h-9 w-9 items-center justify-center rounded-full bg-gold-container">
           <Ionicons name="megaphone-outline" size={17} color={colors.onTertiaryContainer} />
         </View>
         <View className="flex-1">
-          <Body className="text-ink" numberOfLines={1}>
-            {e.titulo}
-          </Body>
+          <Title style={{ fontSize: 17, lineHeight: 22 }}>{e.titulo}</Title>
           <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} />
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.outline} />
-      </Card>
+      </View>
     </Pressable>
   );
 }
@@ -226,25 +316,17 @@ function EventoRow({ e, onPress }: { e: import("../../lib/types").Evento; onPres
 function ActividadRow({ a, onPress }: { a: import("../../lib/types").Actividad; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} className="active:opacity-80">
-      <Card className="flex-row items-center gap-3 py-4">
-        <View
-          className="h-9 w-9 items-center justify-center rounded-full"
-          style={{ backgroundColor: colors.success + "22" }}
-        >
-          <Ionicons name="repeat-outline" size={17} color={colors.success} />
-        </View>
+      <View className="flex-row items-center gap-3 px-4 py-3">
+        <Hora hora={a.hora_inicio} />
         <View className="flex-1">
-          <Body className="text-ink" numberOfLines={1}>
-            {a.titulo}
-          </Body>
-          <Muted>
-            {formatHora(a.hora_inicio)}
-            {a.hora_fin ? ` – ${formatHora(a.hora_fin)}` : ""}
-          </Muted>
+          <Title style={{ fontSize: 17, lineHeight: 22 }}>{a.titulo}</Title>
+          {a.ubicacion || a.hora_fin ? (
+            <Muted>{[a.ubicacion, a.hora_fin ? "Hasta las " + formatHora(a.hora_fin) : null].filter(Boolean).join(" · ")}</Muted>
+          ) : null}
           <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} />
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.outline} />
-      </Card>
+      </View>
     </Pressable>
   );
 }
@@ -252,12 +334,14 @@ function ActividadRow({ a, onPress }: { a: import("../../lib/types").Actividad; 
 /* ============================ Vista semanal ============================ */
 
 function VistaSemana({
+  inicio,
   discipulados,
   eventos,
   actividades,
   miembros,
   filtros,
 }: {
+  inicio: Date;
   discipulados: import("../../lib/types").Discipulado[];
   eventos: import("../../lib/types").Evento[];
   actividades: import("../../lib/types").Actividad[];
@@ -265,88 +349,83 @@ function VistaSemana({
   filtros: Set<Categoria>;
 }) {
   const router = useRouter();
-  const inicio = useMemo(() => startOfWeek(), []);
-  const fin = useMemo(() => addDays(inicio, 6), [inicio]);
+  const fin = addDays(inicio, 6);
   const { data: reuniones = [] } = useReunionesSemana(toISODate(inicio), toISODate(fin));
 
   const tieneReunion = (discipuladoId: string, fechaISO: string) =>
     reuniones.some((r) => r.discipulado_id === discipuladoId && r.fecha === fechaISO);
   const cumplesDe = (fecha: Date) => miembros.filter((m) => esCumpleEn(m.fecha_nacimiento, fecha));
 
+  const dias = ORDEN_SEMANA.map((diaIdx, i) => {
+    const fecha = addDays(inicio, i);
+    const fechaDia = toISODate(fecha);
+    const delDia = filtros.has("discipulado")
+      ? discipulados
+          .filter((d) => d.dia_semana === diaIdx)
+          // En pausa no se espera reunión; si igual se registró una, se muestra.
+          .filter((d) => !enPausaEl(d, fechaDia) || tieneReunion(d.id, fechaDia))
+          .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
+      : [];
+    const eventosDia = filtros.has("evento")
+      ? eventos.filter((e) => fechaEnRango(fechaDia, e.fecha_inicio, e.fecha_fin))
+      : [];
+    const actividadesDia = filtros.has("actividad")
+      ? actividades
+          .filter((a) => a.dias_semana.includes(diaIdx))
+          .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
+      : [];
+    const cumplesDia = filtros.has("cumple") ? cumplesDe(fecha) : [];
+    if (
+      delDia.length === 0 &&
+      eventosDia.length === 0 &&
+      actividadesDia.length === 0 &&
+      cumplesDia.length === 0
+    )
+      return null;
+
+    const esHoy = fechaDia === toISODate(new Date());
+
+    return (
+      <View key={diaIdx} className="mb-5">
+        <View className="mb-2 flex-row items-center gap-2">
+          <Label>{DIAS_SEMANA[diaIdx]} {fecha.getDate()}</Label>
+          {esHoy ? <Chip tone="gold">Hoy</Chip> : null}
+        </View>
+        <AgendaDia>
+          {delDia.map((d) => (
+            <DiscipuladoRow
+              key={d.id}
+              d={d}
+              registrada={tieneReunion(d.id, fechaDia)}
+              onPress={() => router.push(`/discipulado/${d.id}`)}
+            />
+          ))}
+          {actividadesDia.map((a) => (
+            <ActividadRow
+              key={a.id}
+              a={a}
+              onPress={() => router.push({ pathname: "/actividad-semanal/[id]", params: { id: a.id } })}
+            />
+          ))}
+          {eventosDia.map((e) => (
+            <EventoRow
+              key={e.id}
+              e={e}
+              onPress={() => router.push({ pathname: "/actividad/[id]", params: { id: e.id } })}
+            />
+          ))}
+          {cumplesDia.map((m) => (
+            <CumpleRow key={m.id} miembro={m} dias={diasHastaCumple(m.fecha_nacimiento) ?? 0} />
+          ))}
+        </AgendaDia>
+      </View>
+    );
+  });
+
   return (
     <>
-      <View className="mb-4">
-        <Label>Esta semana</Label>
-        <Muted className="mt-1">
-          {rango(inicio)} – {rango(fin)}
-        </Muted>
-      </View>
+      {dias}
 
-      {ORDEN_SEMANA.map((diaIdx, i) => {
-        const fecha = addDays(inicio, i);
-        const fechaDia = toISODate(fecha);
-        const delDia = filtros.has("discipulado")
-          ? discipulados
-              .filter((d) => d.dia_semana === diaIdx)
-              // En pausa no se espera reunión; si igual se registró una, se muestra.
-              .filter((d) => !enPausaEl(d, fechaDia) || tieneReunion(d.id, fechaDia))
-              .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
-          : [];
-        const eventosDia = filtros.has("evento")
-          ? eventos.filter((e) => fechaEnRango(fechaDia, e.fecha_inicio, e.fecha_fin))
-          : [];
-        const actividadesDia = filtros.has("actividad")
-          ? actividades
-              .filter((a) => a.dias_semana.includes(diaIdx))
-              .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
-          : [];
-        const cumplesDia = filtros.has("cumple") ? cumplesDe(fecha) : [];
-        if (
-          delDia.length === 0 &&
-          eventosDia.length === 0 &&
-          actividadesDia.length === 0 &&
-          cumplesDia.length === 0
-        )
-          return null;
-
-        const esHoy = fechaDia === toISODate(new Date());
-
-        return (
-          <View key={diaIdx} className="mb-5">
-            <View className="mb-2 flex-row items-center gap-2">
-              <Label>{DIAS_SEMANA[diaIdx]}</Label>
-              {esHoy ? <Chip tone="gold">Hoy</Chip> : null}
-            </View>
-            <View className="gap-2.5">
-              {delDia.map((d) => (
-                <DiscipuladoRow
-                  key={d.id}
-                  d={d}
-                  registrada={tieneReunion(d.id, fechaDia)}
-                  onPress={() => router.push(`/discipulado/${d.id}`)}
-                />
-              ))}
-              {actividadesDia.map((a) => (
-                <ActividadRow
-                  key={a.id}
-                  a={a}
-                  onPress={() => router.push({ pathname: "/actividad-semanal/[id]", params: { id: a.id } })}
-                />
-              ))}
-              {eventosDia.map((e) => (
-                <EventoRow
-                  key={e.id}
-                  e={e}
-                  onPress={() => router.push({ pathname: "/actividad/[id]", params: { id: e.id } })}
-                />
-              ))}
-              {cumplesDia.map((m) => (
-                <CumpleRow key={m.id} miembro={m} dias={diasHastaCumple(m.fecha_nacimiento) ?? 0} />
-              ))}
-            </View>
-          </View>
-        );
-      })}
 
       {filtros.size === 0 && (
         <Card>
@@ -354,9 +433,9 @@ function VistaSemana({
         </Card>
       )}
 
-      {filtros.size > 0 && discipulados.length === 0 && (
+      {filtros.size > 0 && !dias.some(Boolean) && (
         <Card>
-          <Muted>No hay discipulados para mostrar en el calendario.</Muted>
+          <Muted>No hay actividades esta semana con los filtros seleccionados.</Muted>
         </Card>
       )}
     </>
@@ -366,12 +445,16 @@ function VistaSemana({
 /* ============================ Vista mensual ============================ */
 
 function VistaMes({
+  refMes,
+  setFecha,
   discipulados,
   eventos,
   actividades,
   miembros,
   filtros,
 }: {
+  refMes: Date;
+  setFecha: (fecha: Date) => void;
   discipulados: import("../../lib/types").Discipulado[];
   eventos: import("../../lib/types").Evento[];
   actividades: import("../../lib/types").Actividad[];
@@ -380,13 +463,12 @@ function VistaMes({
 }) {
   const router = useRouter();
   const hoyISO = toISODate(new Date());
-  const [refMes, setRefMes] = useState(() => startOfMonth());
-  const [seleccion, setSeleccion] = useState(hoyISO);
+  const seleccion = toISODate(refMes);
 
   const semanas = useMemo(() => monthMatrix(refMes), [refMes]);
   const rango = useMemo(
-    () => ({ desde: toISODate(startOfMonth(refMes)), hasta: toISODate(endOfMonth(refMes)) }),
-    [refMes]
+    () => ({ desde: toISODate(semanas[0][0]), hasta: toISODate(semanas[semanas.length - 1][6]) }),
+    [semanas]
   );
   const { data: reuniones = [] } = useReunionesMes(rango.desde, rango.hasta);
 
@@ -419,26 +501,8 @@ function VistaMes({
   const selActividades = actividadesDe(selDate);
   const selCumples = cumplesDe(selDate);
 
-  const cambiarMes = (n: number) => {
-    const nuevo = addMonths(refMes, n);
-    setRefMes(nuevo);
-    // Mantener seleccionado el día equivalente dentro del nuevo mes.
-    setSeleccion(nuevo.getMonth() === new Date().getMonth() && nuevo.getFullYear() === new Date().getFullYear() ? hoyISO : toISODate(nuevo));
-  };
-
   return (
     <>
-      {/* Navegación de mes */}
-      <View className="mb-3 flex-row items-center justify-between">
-        <Pressable onPress={() => cambiarMes(-1)} className="h-9 w-9 items-center justify-center rounded-full bg-surface-mid active:opacity-70">
-          <Ionicons name="chevron-back" size={18} color={colors.primary} />
-        </Pressable>
-        <Title className="capitalize text-base">{formatMesAnio(refMes)}</Title>
-        <Pressable onPress={() => cambiarMes(1)} className="h-9 w-9 items-center justify-center rounded-full bg-surface-mid active:opacity-70">
-          <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-        </Pressable>
-      </View>
-
       {/* Grilla */}
       <Card className="mb-5 p-3">
         <View className="mb-1 flex-row">
@@ -462,7 +526,10 @@ function VistaMes({
               return (
                 <Pressable
                   key={fechaISO}
-                  onPress={() => setSeleccion(fechaISO)}
+                  onPress={() => setFecha(fecha)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: seleccionado }}
+                  accessibilityLabel={fecha.toLocaleDateString("es-AR", { dateStyle: "long" })}
                   className="flex-1 items-center py-1.5 active:opacity-70"
                 >
                   <View
@@ -510,10 +577,10 @@ function VistaMes({
       selActividades.length === 0 &&
       selCumples.length === 0 ? (
         <Card>
-          <Muted>Sin discipulados, eventos, actividades ni cumpleaños este día.</Muted>
+          <Muted>Sin actividades para este día.</Muted>
         </Card>
       ) : (
-        <View className="gap-2.5">
+        <AgendaDia>
           {selDiscipulados.map((d) => (
             <DiscipuladoRow
               key={d.id}
@@ -539,7 +606,7 @@ function VistaMes({
           {selCumples.map((m) => (
             <CumpleRow key={m.id} miembro={m} dias={diasHastaCumple(m.fecha_nacimiento) ?? 0} />
           ))}
-        </View>
+        </AgendaDia>
       )}
     </>
   );

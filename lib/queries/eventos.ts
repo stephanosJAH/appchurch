@@ -19,6 +19,23 @@ export const eventosKeys = {
 // ministerios activos a cualquier miembro activo, así que alcanza el embed.
 const SELECT = "*, ministerio:ministerios(id, nombre, icono)";
 
+// Incluye eventos que empezaron antes del período y siguen en curso.
+export function useEventosCalendario(desde: string, finExclusivo: string) {
+  return useQuery({
+    queryKey: [...eventosKeys.all, "calendario", desde, finExclusivo],
+    queryFn: async (): Promise<Evento[]> => {
+      const { data, error } = await supabase
+        .from("eventos")
+        .select(SELECT)
+        .gte("fecha_fin", desde)
+        .lt("fecha_inicio", finExclusivo)
+        .order("fecha_inicio");
+      if (error) throw error;
+      return data as Evento[];
+    },
+  });
+}
+
 // Feed de eventos vigentes (fecha_fin >= ahora), ordenados por fecha.
 export function useEventosVigentes() {
   return useQuery({

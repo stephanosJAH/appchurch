@@ -75,8 +75,8 @@ function diaAbsoluto(ref: Date): number {
 
 // Saludo del día con el nombre ya resuelto. La lista tiene 45 frases: un mismo
 // saludo vuelve a aparecer recién mes y medio después.
-export function saludoDelDia(nombre: string, ref = new Date()): { texto: string; cita: string } {
+export function saludoDelDia(nombre: string | null, ref = new Date()): { texto: string; cita: string } {
   const i = ((diaAbsoluto(ref) % SALUDOS.length) + SALUDOS.length) % SALUDOS.length;
   const { texto, cita } = SALUDOS[i];
-  return { texto: texto.replace("{nombre}", nombre), cita };
+  return { texto: nombre ? texto.replace("{nombre}", nombre) : texto.replace(", {nombre}", ""), cita };
 }

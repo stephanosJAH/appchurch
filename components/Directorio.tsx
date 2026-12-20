@@ -5,7 +5,7 @@ import { agruparPorApellido } from "../lib/agruparPorApellido";
 import { diasHastaCumple, formatCumple } from "../lib/date";
 import { useDirectorio } from "../lib/queries/directorio";
 import { urlFotoPerfil } from "../lib/storage";
-import { colors, fonts } from "../lib/theme";
+import { acuarela, colors, fonts } from "../lib/theme";
 import { DirectorioEntry } from "../lib/types";
 import { Avatar, Body, Button, Card, Field, Muted, SkeletonRows } from "./ui";
 
@@ -14,7 +14,7 @@ const soloDigitos = (tel: string) => tel.replace(/\D/g, "");
 // Lista del directorio: nombre, cumpleaños y contacto (llamar / WhatsApp).
 // Visible para todo miembro activo (RLS de la vista `directorio`). Se usa tanto
 // en la ruta standalone (/directorio) como en la pestaña "Nosotros" del feed.
-export function DirectorioList() {
+export function DirectorioList({ sobreAzul = false }: { sobreAzul?: boolean }) {
   const { data: personas = [], isLoading, isError, refetch } = useDirectorio();
   const [q, setQ] = useState("");
 
@@ -84,6 +84,15 @@ export function DirectorioList() {
   return (
     <View className="flex-1">
       <View className="px-4 pt-3">
+        {sobreAzul && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute", top: 0, left: 0, right: 0, height: "50%",
+              backgroundColor: acuarela.medianoche,
+            }}
+          />
+        )}
         <Field
           icon="search-outline"
           placeholder="Buscar por nombre"

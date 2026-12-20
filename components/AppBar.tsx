@@ -26,6 +26,7 @@ type AppBarProps<K extends string> = {
   // feed. Lo usan app/(tabs)/index.tsx y app/(tabs)/actividades.tsx, siempre
   // acompañado de <Paneles> para que el tap y el desliz muevan lo mismo.
   tabs?: readonly TabDef<K>[];
+  sobreAzul?: boolean;
   activeTab?: K;
   onTabChange?: (tab: K) => void;
 };
@@ -33,22 +34,27 @@ type AppBarProps<K extends string> = {
 function FeedTabButton({
   label,
   active,
+  sobreAzul,
   onPress,
 }: {
   label: string;
   active: boolean;
+  sobreAzul?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} hitSlop={8} className="active:opacity-70">
       <View className="items-center">
         <Text
-          style={{ fontFamily: active ? fonts.sansBold : fonts.sansMedium }}
-          className={`text-[16px] leading-6 ${active ? "text-ink" : "text-ink-muted"}`}
+          style={{
+            fontFamily: active ? fonts.sansBold : fonts.sansMedium,
+            color: sobreAzul ? (active ? "#fff" : "#dce4f3") : active ? colors.onSurface : colors.onSurfaceVariant,
+          }}
+          className="text-[16px] leading-6"
         >
           {label}
         </Text>
-        <View className={`absolute -bottom-2 h-[3px] w-full rounded-full ${active ? "bg-gold" : "bg-line"}`} />
+        <View className={`absolute -bottom-2 h-[3px] w-full rounded-full ${active ? "bg-gold" : sobreAzul ? "bg-transparent" : "bg-line"}`} />
       </View>
     </Pressable>
   );
@@ -58,14 +64,14 @@ function FeedTabButton({
 // `created_at` contra la marca de agua `profiles.anuncios_leidos_hasta` (0026);
 // no hay tabla de lecturas. Se apaga sola al entrar a la pantalla de anuncios,
 // que corre la marca.
-function CampanaAnuncios({ onPress }: { onPress: () => void }) {
+function CampanaAnuncios({ onPress, sobreAzul }: { onPress: () => void; sobreAzul?: boolean }) {
   const { profile } = useAuth();
   const { data: anuncios = [] } = useAnuncios();
   const sinLeer = contarNoLeidos(anuncios, profile?.anuncios_leidos_hasta ?? null);
 
   return (
     <Pressable onPress={onPress} hitSlop={8} className="active:opacity-70">
-      <Ionicons name="notifications-outline" size={23} color={colors.onSurface} />
+      <Ionicons name="notifications-outline" size={23} color={sobreAzul ? "#fff" : colors.onSurface} />
       {sinLeer > 0 ? (
         <View className="absolute -right-1.5 -top-1 min-w-[16px] items-center justify-center rounded-full bg-gold px-1">
           <Text
@@ -102,12 +108,13 @@ export function AppBar<K extends string = FeedTab>(props: AppBarProps<K> = {}) {
                 key={t.key}
                 label={t.label}
                 active={activeTab === t.key}
+                sobreAzul={props.sobreAzul}
                 onPress={() => onTabChange(t.key)}
               />
             ))}
           </View>
           <View className="flex-row items-center gap-4">
-            <CampanaAnuncios onPress={() => router.push("/anuncios")} />
+            <CampanaAnuncios sobreAzul={props.sobreAzul} onPress={() => router.push("/anuncios")} />
             {/* <Pressable onPress={() => router.push("/(tabs)/perfil")} className="active:opacity-70">
               <Avatar name={profile?.nombre_completo} size={36} />
             </Pressable> */}

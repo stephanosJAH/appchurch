@@ -108,7 +108,7 @@ export function monthMatrix(ref = new Date()): Date[][] {
     weeks.push(week);
     // Cortar cuando ya pasamos el fin de mes y completamos la semana.
     const last = week[6];
-    if (last.getMonth() !== ref.getMonth() && last > endOfMonth(ref)) break;
+    if (last >= endOfMonth(ref)) break;
   }
   return weeks;
 }

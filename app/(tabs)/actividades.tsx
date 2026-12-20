@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   Image,
@@ -7,7 +8,6 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { AppBar, TabDef } from "../../components/AppBar";
@@ -17,6 +17,7 @@ import {
   Body,
   Card,
   Chip,
+  Field,
   Label,
   LinkAction,
   Muted,
@@ -25,7 +26,7 @@ import {
 } from "../../components/ui";
 import { formatDiasSemana, formatFechaLarga, formatHora, formatRangoFechas, mismoDia, proximaOcurrencia } from "../../lib/date";
 import { aTextoPlano } from "../../lib/richText";
-import { colors, fonts } from "../../lib/theme";
+import { acuarela, colors, fonts } from "../../lib/theme";
 import { Actividad, Evento } from "../../lib/types";
 import { useActividadesActivas } from "../../lib/queries/actividades";
 import { useEventosVigentes } from "../../lib/queries/eventos";
@@ -51,23 +52,6 @@ function fechaHora(iso: string) {
   return `${d.toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "short" })} · ${formatHora(
     d.toTimeString().slice(0, 5)
   )}`;
-}
-
-// La búsqueda es una sola para los dos paneles —el texto te sigue al deslizar—,
-// pero la caja se dibuja adentro de cada uno para que scrollee con su lista.
-function Buscador({ value, onChangeText }: { value: string; onChangeText: (t: string) => void }) {
-  return (
-    <View className="mb-4 flex-row items-center gap-2 rounded-lg border border-black/10 bg-surface px-3.5 py-3">
-      <Ionicons name="search" size={18} color={colors.outline} />
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="Buscar por nombre o descripción"
-        placeholderTextColor={colors.outline}
-        style={{ fontFamily: fonts.sans, flex: 1, color: colors.onSurface }}
-      />
-    </View>
-  );
 }
 
 /* ============================ Card de actividad semanal ============================ */
@@ -221,6 +205,7 @@ function pasaFiltro(ministerioId: string | null, filtro: FiltroAgenda): boolean 
 
 export default function Actividades() {
   const router = useRouter();
+  const enFoco = useIsFocused();
   // Publican el admin y los líderes de ministerio (que pueden ser `miembro`):
   // el gate es `useAlcancesAgenda`, no el rol (0044).
   const { puedePublicar } = useAlcancesAgenda();
@@ -286,13 +271,33 @@ export default function Actividades() {
 
   return (
     <Screen>
-      <AppBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
+      {enFoco && <StatusBar style="light" />}
+      <View style={{ backgroundColor: acuarela.medianoche }}>
+        <AppBar sobreAzul tabs={TABS} activeTab={tab} onTabChange={setTab} />
+      </View>
+      <View className="px-4 pt-3">
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute", top: 0, left: 0, right: 0, height: "50%",
+            backgroundColor: acuarela.medianoche,
+          }}
+        />
+        <Field
+          icon="search-outline"
+          placeholder="Buscar por nombre o descripción"
+          value={q}
+          onChangeText={setQ}
+          autoCapitalize="none"
+          returnKeyType="search"
+        />
+      </View>
 
       <Paneles index={tab === "actividades" ? 0 : 1} onIndexChange={onIndexChange}>
         {/* ===== Panel "Actividades": lo que se repite todas las semanas ===== */}
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -300,7 +305,6 @@ export default function Actividades() {
             <RefreshControl refreshing={actividadesQ.isRefetching} onRefresh={onRefresh} />
           }
         >
-          <Buscador value={q} onChangeText={setQ} />
           <FiltroMinisterio opciones={ministeriosEnLista} valor={filtro} onCambiar={setFiltro} />
 
           {actividadesQ.isLoading ? (
@@ -347,7 +351,7 @@ export default function Actividades() {
         {/* ===== Panel "Eventos": los únicos, con fecha ===== */}
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -355,7 +359,6 @@ export default function Actividades() {
             <RefreshControl refreshing={eventosQ.isRefetching} onRefresh={onRefresh} />
           }
         >
-          <Buscador value={q} onChangeText={setQ} />
           <FiltroMinisterio opciones={ministeriosEnLista} valor={filtro} onCambiar={setFiltro} />
 
           {eventosQ.isLoading ? (
