@@ -1,7 +1,8 @@
+import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, SectionList, KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { ActivityIndicator, Alert, SectionList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { Avatar, Body, Button, Card, Chip, Field, FondoDegradado, Label, Muted } from "../../components/ui";
 import { formatHora } from "../../lib/date";
 import { urlFotoPerfil } from "../../lib/storage";
@@ -138,7 +139,7 @@ export default function AdminMiembros() {
                   Si todavía no participa de un grupo o su discipulado aún no existe, dejalo sin asignar.
                 </Muted>
                 <View className="mb-4 gap-2">
-                  <Pressable
+                  <Pulsable
                     onPress={() => setDiscipuladoId(null)}
                     className={`flex-row items-center gap-2 rounded-xl border p-3 active:opacity-70 ${
                       discipuladoId === null ? "border-navy bg-navy/5" : "border-black/10 bg-surface"
@@ -150,11 +151,11 @@ export default function AdminMiembros() {
                       color={discipuladoId === null ? colors.primary : colors.outline}
                     />
                     <Body className="text-ink">Sin discipulado por ahora</Body>
-                  </Pressable>
+                  </Pulsable>
                   {discipulados.map((d) => {
                     const activo = discipuladoId === d.id;
                     return (
-                      <Pressable
+                      <Pulsable
                         key={d.id}
                         onPress={() => setDiscipuladoId(d.id)}
                         className={`flex-row items-center gap-2 rounded-xl border p-3 active:opacity-70 ${
@@ -174,7 +175,7 @@ export default function AdminMiembros() {
                             {DIAS_SEMANA[d.dia_semana]} · {formatHora(d.hora_inicio)}
                           </Muted>
                         </View>
-                      </Pressable>
+                      </Pulsable>
                     );
                   })}
                 </View>
@@ -216,7 +217,7 @@ export default function AdminMiembros() {
           const ultima = index === section.data.length - 1;
           const tono = item.id.charCodeAt(0) % 2 ? "gold" : "navy";
           return (
-            <Pressable
+            <Pulsable
               accessibilityRole="button"
               onPress={() => router.push({ pathname: "/miembro/[id]", params: { id: item.id } })}
               className={`bg-white px-4 active:opacity-70 ${index === 0 ? "rounded-t-2xl" : ""} ${ultima ? "rounded-b-2xl" : ""}`}
@@ -250,7 +251,7 @@ export default function AdminMiembros() {
                 <Ionicons name="chevron-forward" size={16} color={colors.outline} />
               </View>
               {!ultima && <View className="ml-14 h-px bg-black/5" />}
-            </Pressable>
+            </Pulsable>
           );
         }}
         ListEmptyComponent={

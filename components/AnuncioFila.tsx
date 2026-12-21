@@ -1,5 +1,6 @@
+import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleProp, Text, View, ViewStyle } from "react-native";
+import { StyleProp, Text, View, ViewStyle } from "react-native";
 import { TIPOS_ANUNCIO, tintaListado } from "../lib/anuncios";
 import { formatFechaCorta } from "../lib/date";
 import { aTextoPlano } from "../lib/richText";
@@ -41,7 +42,7 @@ export function AnuncioFila({
       : "Todos los integrantes";
 
   return (
-    <Pressable
+    <Pulsable
       onPress={onPress}
       className="active:opacity-90"
       accessibilityRole="button"
@@ -69,6 +70,6 @@ export function AnuncioFila({
         </View>
         {sinLeer ? <View className="mt-2.5 h-[7px] w-[7px] rounded-full bg-navy" /> : null}
       </Card>
-    </Pressable>
+    </Pulsable>
   );
 }

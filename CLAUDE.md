@@ -234,6 +234,8 @@ server. `materiales` (lesson docs, not yet used by any screen) is private, scope
 
 ### Design system ("Sacred Assembly")
 
+Read and apply [the pdapp visual guide](docs/GUIA-VISUAL.md) before creating or changing screens, UI components or navigation. Follow the closest existing screen and use the review checklist.
+
 Cream background, deep navy primary, gold/tertiary accents; serif
 (Source Serif 4) for headings, sans (Source Sans 3) for body — see
 `lib/theme.ts` for the exact tokens and `components/ui.tsx` for the typography

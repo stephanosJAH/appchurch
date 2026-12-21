@@ -1,8 +1,9 @@
+import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRouter } from "expo-router";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { TITULO_GRUPOS } from "../../components/BarraNavegacion";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { useReuniones } from "../../lib/queries/reuniones";
@@ -45,7 +46,7 @@ function GrupoLiderado({ g, primero }: { g: GrupoItem; primero: boolean }) {
               <View className="mt-1 h-1 w-12 rounded-full bg-gold" />
             </View>
           )}
-          <Pressable
+          <Pulsable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: "/discipulado/[id]", params: { id: g.id } })}
             className="items-start active:opacity-80"
@@ -72,7 +73,7 @@ function GrupoLiderado({ g, primero }: { g: GrupoItem; primero: boolean }) {
                 {MODALIDAD_LABEL[g.modalidad]} · {SEXO_LABEL[g.sexo]}
               </Body>
             </View>
-          </Pressable>
+          </Pulsable>
         </View>
       </FondoEncabezado>
       <View className="mx-4 -mt-10 flex-row items-center gap-2 rounded-2xl bg-white p-4" style={cardShadow}>
@@ -109,7 +110,7 @@ function GrupoLiderado({ g, primero }: { g: GrupoItem; primero: boolean }) {
 
 function GrupoCard({ g, onPress }: { g: GrupoItem; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={cardShadow}
+    <Pulsable accessibilityRole="button" onPress={onPress} style={cardShadow}
       className="flex-row items-center gap-2 rounded-2xl bg-white p-4 active:opacity-80">
       <View className="flex-1">
         {enPausaHoy(g) && (
@@ -128,13 +129,13 @@ function GrupoCard({ g, onPress }: { g: GrupoItem; onPress: () => void }) {
         </View>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.outline} />
-    </Pressable>
+    </Pulsable>
   );
 }
 
 function MinisterioFila({ m, onPress }: { m: MiMinisterio; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3.5 active:opacity-70">
+    <Pulsable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3.5 active:opacity-70">
       <FotoMinisterio nombre={m.nombre} imagenUrl={m.imagen_url} size={44} />
       <View className="flex-1">
         <Title>{m.nombre}</Title>
@@ -148,7 +149,7 @@ function MinisterioFila({ m, onPress }: { m: MiMinisterio; onPress: () => void }
         </View>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.outline} />
-    </Pressable>
+    </Pulsable>
   );
 }
 

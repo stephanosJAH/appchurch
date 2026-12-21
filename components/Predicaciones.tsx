@@ -1,7 +1,8 @@
+import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { PropsWithChildren } from "react";
-import { Image, type ImageSourcePropType, Pressable, View } from "react-native";
+import { Image, type ImageSourcePropType, View } from "react-native";
 import { fechaLabel } from "../lib/date";
 import { colors } from "../lib/theme";
 import { Predica } from "../lib/types";
@@ -43,7 +44,7 @@ export function VideoCard({ video }: { video: VideoYoutube }) {
   const subtitulo = subtituloVideo(video.descripcion);
 
   return (
-    <Pressable onPress={() => abrirVideo(video.id)} className="active:opacity-90">
+    <Pulsable onPress={() => abrirVideo(video.id)} className="active:opacity-90">
       <Marco>
         {/* aspectRatio 16/9 + cover: recorta justo las bandas negras que trae
             `hqdefault` (ver comentario en lib/youtube.ts). El fondo navy tapa
@@ -86,7 +87,7 @@ export function VideoCard({ video }: { video: VideoYoutube }) {
           </View>
         </View>
       </Marco>
-    </Pressable>
+    </Pulsable>
   );
 }
 
@@ -119,7 +120,7 @@ export function PredicaCard({ predica }: { predica: Predica }) {
   const detalle = [predica.predicador, predica.cita_biblica].filter(Boolean).join(" · ");
 
   return (
-    <Pressable
+    <Pulsable
       onPress={() => router.push({ pathname: "/predica/[id]", params: { id: predica.id } })}
       className="active:opacity-90"
     >
@@ -156,7 +157,7 @@ export function PredicaCard({ predica }: { predica: Predica }) {
           </View>
         </View>
       </Marco>
-    </Pressable>
+    </Pulsable>
   );
 }
 

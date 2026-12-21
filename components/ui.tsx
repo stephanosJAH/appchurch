@@ -1,3 +1,4 @@
+import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { PropsWithChildren, useEffect, useState } from "react";
 import {
@@ -260,7 +261,8 @@ export function Button({
         : colors.primary;
   const pad = size === "sm" ? "px-3.5 py-2" : "px-5 py-3.5";
   return (
-    <Pressable
+    <Pulsable
+      tipo="boton"
       disabled={disabled || loading}
       // `goldContainer` va sin sombra: vive sobre navy, donde la sombra navy al
       // 5% no se ve.
@@ -287,7 +289,7 @@ export function Button({
           ) : null}
         </>
       )}
-    </Pressable>
+    </Pulsable>
   );
 }
 

@@ -1,7 +1,9 @@
+import Animated, { interpolateColor, useAnimatedStyle } from "react-native-reanimated";
+import { Indicador, pulsoSeleccion, useIndicador, useSeleccionAnimada } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, useRouter, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
-import { Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../lib/theme";
 
@@ -15,6 +17,7 @@ import { colors, fonts } from "../lib/theme";
 type Pestana = {
   name: "index" | "calendario" | "discipulado" | "actividades" | "perfil";
   title: string;
+  filled: keyof typeof Ionicons.glyphMap;
   icon: keyof typeof Ionicons.glyphMap;
   href: Href;
 };
@@ -22,11 +25,11 @@ type Pestana = {
 export const TITULO_GRUPOS = "Mis grupos";
 
 export const PESTANAS: Pestana[] = [
-  { name: "index", title: "Inicio", icon: "grid-outline", href: "/(tabs)" },
-  { name: "calendario", title: "Calendario", icon: "calendar-outline", href: "/(tabs)/calendario" },
-  { name: "discipulado", title: TITULO_GRUPOS, icon: "people-outline", href: "/(tabs)/discipulado" },
-  { name: "actividades", title: "Actividades", icon: "megaphone-outline", href: "/(tabs)/actividades" },
-  { name: "perfil", title: "Perfil", icon: "person-outline", href: "/(tabs)/perfil" },
+  { name: "index", title: "Inicio", icon: "grid-outline", filled: "grid", href: "/(tabs)" },
+  { name: "calendario", title: "Calendario", icon: "calendar-outline", filled: "calendar", href: "/(tabs)/calendario" },
+  { name: "discipulado", title: TITULO_GRUPOS, icon: "people-outline", filled: "people", href: "/(tabs)/discipulado" },
+  { name: "actividades", title: "Actividades", icon: "megaphone-outline", filled: "megaphone", href: "/(tabs)/actividades" },
+  { name: "perfil", title: "Perfil", icon: "person-outline", filled: "person", href: "/(tabs)/perfil" },
 ];
 
 // Alto de la barra sin el inset inferior del dispositivo.
@@ -48,6 +51,30 @@ function useTecladoVisible() {
   return visible;
 }
 
+function ContenidoTab({ tab, activa }: { tab: Pestana; activa: boolean }) {
+  const progreso = useSeleccionAnimada(activa);
+  const icono = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + progreso.value * 0.08 }],
+  }));
+  const texto = useAnimatedStyle(() => ({
+    color: interpolateColor(progreso.value, [0, 1], [colors.outline, colors.primary]),
+  }));
+  return (
+    <>
+      <Animated.View style={icono}>
+        <Ionicons
+          name={activa ? tab.filled : tab.icon}
+          size={22}
+          color={activa ? colors.primary : colors.outline}
+        />
+      </Animated.View>
+      <Animated.Text numberOfLines={1} style={[{ fontFamily: fonts.sansMedium, fontSize: 11 }, texto]}>
+        {tab.title}
+      </Animated.Text>
+    </>
+  );
+}
+
 export function BarraNavegacion() {
   const router = useRouter();
   const segments = useSegments() as string[];
@@ -64,11 +91,13 @@ export function BarraNavegacion() {
     if (actualEnTabs) setUltima(actualEnTabs);
   }, [actualEnTabs]);
   const activa = actualEnTabs ?? ultima;
+  const { medir, medida } = useIndicador(activa);
 
   // Con el teclado abierto la barra solo resta lugar al formulario.
   if (teclado) return null;
 
   const ir = (p: Pestana) => {
+    if (p.name !== activa) pulsoSeleccion();
     if (enTabs) {
       if (p.name !== actualEnTabs) router.navigate(p.href);
     } else {
@@ -92,26 +121,21 @@ export function BarraNavegacion() {
     >
       {PESTANAS.map((p) => {
         const on = p.name === activa;
-        const color = on ? colors.primary : colors.outline;
         return (
           <Pressable
             key={p.name}
+            onLayout={medir(p.name)}
             onPress={() => ir(p)}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={p.title}
             style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 2 }}
           >
-            <Ionicons name={p.icon} size={22} color={color} />
-            <Text
-              numberOfLines={1}
-              style={{ color, fontFamily: fonts.sansMedium, fontSize: 11 }}
-            >
-              {p.title}
-            </Text>
+            <ContenidoTab tab={p} activa={on} />
           </Pressable>
         );
       })}
+      <Indicador medida={medida} ancho={28} abajo={bottomPad - 5} />
     </View>
   );
 }

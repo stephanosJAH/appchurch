@@ -1,10 +1,10 @@
+import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   Image,
-  Pressable,
   RefreshControl,
   ScrollView,
   Text,
@@ -59,7 +59,7 @@ function fechaHora(iso: string) {
 function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
   const horario = `${formatHora(a.hora_inicio)}${a.hora_fin ? ` – ${formatHora(a.hora_fin)}` : ""}`;
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       <Card>
         <View className="flex-row gap-3">
           {a.adjunto_url && a.adjunto_tipo === "imagen" ? (
@@ -91,7 +91,7 @@ function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
           </View>
         ) : null}
       </Card>
-    </Pressable>
+    </Pulsable>
   );
 }
 
@@ -99,7 +99,7 @@ function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
 
 function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       <Card>
         <View className="flex-row gap-3">
           {e.adjunto_url && e.adjunto_tipo === "imagen" ? (
@@ -141,7 +141,7 @@ function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
           </View>
         ) : null}
       </Card>
-    </Pressable>
+    </Pulsable>
   );
 }
 
@@ -177,7 +177,7 @@ function FiltroMinisterio({
       {items.map((it) => {
         const on = valor === it.id;
         return (
-          <Pressable
+          <Pulsable
             key={it.id}
             onPress={() => onCambiar(it.id)}
             accessibilityRole="radio"
@@ -190,7 +190,7 @@ function FiltroMinisterio({
             >
               {it.nombre}
             </Text>
-          </Pressable>
+          </Pulsable>
         );
       })}
     </ScrollView>
@@ -338,13 +338,13 @@ export default function Actividades() {
           )}
 
           {puedePublicar && !t && (
-            <Pressable onPress={() => router.push("/actividad-semanal/editar")} className="mt-4 active:opacity-70">
+            <Pulsable onPress={() => router.push("/actividad-semanal/editar")} className="mt-4 active:opacity-70">
               <View className="items-center justify-center rounded-2xl border border-dashed border-navy/30 bg-surface/40 px-2 py-6">
                 <Ionicons name="repeat-outline" size={24} color={colors.success} />
                 <Title className="mt-1 text-center text-base">Nueva actividad</Title>
                 <Muted className="text-center">Semanal, día fijo</Muted>
               </View>
-            </Pressable>
+            </Pulsable>
           )}
         </ScrollView>
 
@@ -377,7 +377,7 @@ export default function Actividades() {
 
               {/* Destacado (solo sin búsqueda activa) */}
               {destacado && !t && (
-                <Pressable onPress={() => irADetalleEvento(destacado.id)} className="active:opacity-90">
+                <Pulsable onPress={() => irADetalleEvento(destacado.id)} className="active:opacity-90">
                   <Card className="mb-3 overflow-hidden p-0">
                     <View className="h-28 justify-end bg-navy p-4">
                       {destacado.adjunto_url && destacado.adjunto_tipo === "imagen" ? (
@@ -423,7 +423,7 @@ export default function Actividades() {
                       </View>
                     </View>
                   </Card>
-                </Pressable>
+                </Pulsable>
               )}
 
               <View className="gap-3">
@@ -435,20 +435,20 @@ export default function Actividades() {
           )}
 
           {puedePublicar && !t && (
-            <Pressable onPress={() => router.push("/actividad/editar")} className="mt-4 active:opacity-70">
+            <Pulsable onPress={() => router.push("/actividad/editar")} className="mt-4 active:opacity-70">
               <View className="items-center justify-center rounded-2xl border border-dashed border-navy/30 bg-surface/40 px-2 py-6">
                 <Ionicons name="calendar-outline" size={24} color={colors.primaryContainer} />
                 <Title className="mt-1 text-center text-base">Nuevo evento</Title>
                 <Muted className="text-center">Único, con fecha</Muted>
               </View>
-            </Pressable>
+            </Pulsable>
           )}
         </ScrollView>
       </Paneles>
 
       {/* FAB: da de alta lo del panel que estás mirando */}
       {puedePublicar && (
-        <Pressable
+        <Pulsable
           onPress={() => router.push(tab === "actividades" ? "/actividad-semanal/editar" : "/actividad/editar")}
           style={{
             shadowColor: "#04162e",
@@ -460,7 +460,7 @@ export default function Actividades() {
           className="absolute bottom-5 right-5 h-14 w-14 items-center justify-center rounded-full bg-navy active:opacity-90"
         >
           <Ionicons name="add" size={28} color="#fff" />
-        </Pressable>
+        </Pulsable>
       )}
     </Screen>
   );

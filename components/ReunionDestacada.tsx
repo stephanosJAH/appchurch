@@ -1,7 +1,8 @@
+import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { dateToFecha, fechaToDate, formatFechaCorta } from "../lib/date";
 import { usePredicas } from "../lib/queries/predicas";
 import { cardShadow, colors, fonts } from "../lib/theme";
@@ -49,7 +50,7 @@ export function ReunionDestacada({ reunion }: { reunion: Predica }) {
   const abrir = () => router.push({ pathname: "/predica/[id]", params: { id: reunion.id } });
 
   return (
-    <Pressable accessibilityRole="button" onPress={abrir} style={[cardShadow, { marginTop: -48, zIndex: 1 }]}
+    <Pulsable accessibilityRole="button" onPress={abrir} style={[cardShadow, { marginTop: -48, zIndex: 1 }]}
       className="mx-4 rounded-2xl bg-white active:opacity-90">
       <View style={{ flexDirection: "row", alignItems: "center", padding: 12 }}>
         <View className="flex-1 items-start" style={{ paddingRight: reunion.video_id ? 8 : 0 }}>
@@ -85,6 +86,6 @@ export function ReunionDestacada({ reunion }: { reunion: Predica }) {
           </View>
         ) : null}
       </View>
-    </Pressable>
+    </Pulsable>
   );
 }

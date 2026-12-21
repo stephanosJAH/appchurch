@@ -11,3 +11,7 @@ declara un peer opcional a `react-native-windows`, que sólo llega hasta RN 0.85
 choca con la 0.88 del SDK 58. Sin eso, todo `npm install` falla con ERESOLVE.
 Como consecuencia npm ya no instala peers solos — si agregás una dependencia,
 corré `npx expo-doctor` para detectar peers faltantes (así apareció `expo-font`).
+
+## Diseño de interfaz de pdapp
+
+Antes de crear o modificar vistas, componentes visuales o flujos de navegación, leé y aplicá la [guía visual de pdapp](docs/GUIA-VISUAL.md). Elegí una pantalla de referencia y usá la lista de revisión al terminar. Las indicaciones explícitas del usuario tienen prioridad.

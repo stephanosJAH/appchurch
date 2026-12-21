@@ -1,6 +1,7 @@
+import { Indicador, pulsoSeleccion, useIndicador } from "./Movimiento";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { type LayoutChangeEvent, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { contarNoLeidos, useAnuncios } from "../lib/queries/anuncios";
@@ -33,17 +34,19 @@ type AppBarProps<K extends string> = {
 
 function FeedTabButton({
   label,
+  onLayout,
   active,
   sobreAzul,
   onPress,
 }: {
   label: string;
+  onLayout: (e: LayoutChangeEvent) => void;
   active: boolean;
   sobreAzul?: boolean;
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8} className="active:opacity-70">
+    <Pressable onLayout={onLayout} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={onPress} hitSlop={8} className="active:opacity-70">
       <View className="items-center">
         <Text
           style={{
@@ -54,7 +57,6 @@ function FeedTabButton({
         >
           {label}
         </Text>
-        <View className={`absolute -bottom-2 h-[3px] w-full rounded-full ${active ? "bg-gold" : sobreAzul ? "bg-transparent" : "bg-line"}`} />
       </View>
     </Pressable>
   );
@@ -91,6 +93,7 @@ function CampanaAnuncios({ onPress, sobreAzul }: { onPress: () => void; sobreAzu
 // + campana de anuncios + avatar.
 export function AppBar<K extends string = FeedTab>(props: AppBarProps<K> = {}) {
   const { title, activeTab, onTabChange } = props;
+  const { medir, medida } = useIndicador(activeTab);
   const tabs = (props.tabs ?? TABS_FEED) as readonly TabDef<K>[];
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -106,12 +109,17 @@ export function AppBar<K extends string = FeedTab>(props: AppBarProps<K> = {}) {
             {tabs.map((t) => (
               <FeedTabButton
                 key={t.key}
+                onLayout={medir(t.key)}
                 label={t.label}
                 active={activeTab === t.key}
                 sobreAzul={props.sobreAzul}
-                onPress={() => onTabChange(t.key)}
+                onPress={() => {
+                  if (activeTab !== t.key) pulsoSeleccion();
+                  onTabChange(t.key);
+                }}
               />
             ))}
+            <Indicador medida={medida} abajo={-8} />
           </View>
           <View className="flex-row items-center gap-4">
             <CampanaAnuncios sobreAzul={props.sobreAzul} onPress={() => router.push("/anuncios")} />

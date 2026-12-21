@@ -1,6 +1,7 @@
+import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { SectionList, type SectionListRenderItem, Linking, Pressable, View } from "react-native";
+import { SectionList, type SectionListRenderItem, Linking, View } from "react-native";
 import { agruparPorApellido } from "../lib/agruparPorApellido";
 import { diasHastaCumple, formatCumple } from "../lib/date";
 import { useDirectorio } from "../lib/queries/directorio";
@@ -52,7 +53,7 @@ export function DirectorioList({ sobreAzul = false }: { sobreAzul?: boolean }) {
           </View>
           {p.telefono ? (
             <View className="flex-row gap-2">
-              <Pressable
+              <Pulsable
                 accessibilityRole="button"
                 accessibilityLabel={`Enviar WhatsApp a ${nombre}`}
                 onPress={() => whatsapp(p.telefono!)}
@@ -60,8 +61,8 @@ export function DirectorioList({ sobreAzul = false }: { sobreAzul?: boolean }) {
                 className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
               >
                 <Ionicons name="logo-whatsapp" size={19} color={colors.primary} />
-              </Pressable>
-              <Pressable
+              </Pulsable>
+              <Pulsable
                 accessibilityRole="button"
                 accessibilityLabel={`Llamar a ${nombre}`}
                 onPress={() => llamar(p.telefono!)}
@@ -69,7 +70,7 @@ export function DirectorioList({ sobreAzul = false }: { sobreAzul?: boolean }) {
                 className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
               >
                 <Ionicons name="call-outline" size={18} color={colors.primary} />
-              </Pressable>
+              </Pulsable>
             </View>
           ) : null}
         </View>

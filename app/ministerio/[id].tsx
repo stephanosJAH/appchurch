@@ -1,3 +1,4 @@
+import { Indicador, pulsoSeleccion, useIndicador } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -130,6 +131,7 @@ function BarraSolapas({
   activa: Solapa;
   onCambiar: (s: Solapa) => void;
 }) {
+  const { medir, medida } = useIndicador(activa);
   return (
     <View className="mt-5 flex-row border-b border-black/10" accessibilityRole="tablist">
       {solapas.map((s) => {
@@ -137,7 +139,11 @@ function BarraSolapas({
         return (
           <Pressable
             key={s.id}
-            onPress={() => onCambiar(s.id)}
+            onLayout={medir(s.id)}
+            onPress={() => {
+              if (!sel) pulsoSeleccion();
+              onCambiar(s.id);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: sel }}
             className="flex-1 items-center justify-center active:opacity-70"
@@ -145,7 +151,7 @@ function BarraSolapas({
               minHeight: 48,
               marginBottom: -1,
               borderBottomWidth: 3,
-              borderBottomColor: sel ? colors.tertiary : "transparent",
+              borderBottomColor: "transparent",
             }}
           >
             {/* Con cuatro solapas (gestión) "Publicaciones" no entra a 15 px en
@@ -162,6 +168,7 @@ function BarraSolapas({
           </Pressable>
         );
       })}
+      <Indicador medida={medida} abajo={-1} />
     </View>
   );
 }

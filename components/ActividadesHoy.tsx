@@ -1,3 +1,4 @@
+import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -5,7 +6,6 @@ import {
   Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Pressable,
   ScrollView,
   useWindowDimensions,
   View,
@@ -48,7 +48,7 @@ function ActividadSlide({
   const horario = `${formatHora(a.hora_inicio)}${a.hora_fin ? ` – ${formatHora(a.hora_fin)}` : ""}`;
   return (
     <View style={{ width }}>
-      <Pressable onPress={onPress} className="active:opacity-90">
+      <Pulsable onPress={onPress} className="active:opacity-90">
         <Card className="flex-row items-center gap-3" style={[cardShadow, { padding: 12 }]}>
           <View
             style={{ borderRadius: 12 }}
@@ -86,7 +86,7 @@ function ActividadSlide({
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.outline} />
         </Card>
-      </Pressable>
+      </Pulsable>
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -279,7 +280,7 @@ function DiscipuladoRow({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       <View className="flex-row items-center justify-between px-4 py-3">
         <View className="flex-1 flex-row items-center gap-3">
           <Hora hora={d.hora_inicio} />
@@ -292,13 +293,13 @@ function DiscipuladoRow({
         </View>
         <Chip tone={registrada ? "success" : "neutral"}>{registrada ? "Registrada" : "Pendiente"}</Chip>
       </View>
-    </Pressable>
+    </Pulsable>
   );
 }
 
 function EventoRow({ e, onPress }: { e: import("../../lib/types").Evento; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       <View className="flex-row items-center gap-3 px-4 py-3">
         <View className="h-9 w-9 items-center justify-center rounded-full bg-gold-container">
           <Ionicons name="megaphone-outline" size={17} color={colors.onTertiaryContainer} />
@@ -309,13 +310,13 @@ function EventoRow({ e, onPress }: { e: import("../../lib/types").Evento; onPres
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.outline} />
       </View>
-    </Pressable>
+    </Pulsable>
   );
 }
 
 function ActividadRow({ a, onPress }: { a: import("../../lib/types").Actividad; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       <View className="flex-row items-center gap-3 px-4 py-3">
         <Hora hora={a.hora_inicio} />
         <View className="flex-1">
@@ -327,7 +328,7 @@ function ActividadRow({ a, onPress }: { a: import("../../lib/types").Actividad; 
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.outline} />
       </View>
-    </Pressable>
+    </Pulsable>
   );
 }
 

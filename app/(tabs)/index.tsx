@@ -1,9 +1,10 @@
+import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { ActividadesHoy, actividadesDeHoy } from "../../components/ActividadesHoy";
 import { AnunciosFeed } from "../../components/AnunciosFeed";
@@ -65,7 +66,7 @@ function FilaGrupo({ titulo, detalle, imagen, pausa, onPress }: {
   onPress: () => void;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3 active:opacity-70">
+    <Pulsable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3 active:opacity-70">
       <FotoMinisterio nombre={titulo} imagenUrl={imagen ?? null} size={42} />
       <View className="flex-1">
         <Title numberOfLines={2}>{titulo}</Title>
@@ -77,7 +78,7 @@ function FilaGrupo({ titulo, detalle, imagen, pausa, onPress }: {
         ) : null}
       </View>
       <Ionicons name="chevron-forward" size={17} color={colors.outline} />
-    </Pressable>
+    </Pulsable>
   );
 }
 
@@ -93,7 +94,7 @@ function QuickAction({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       <Card className="flex-row items-center gap-3.5 py-4">
         <View className="h-11 w-11 items-center justify-center rounded-full bg-gold-container">
           <Ionicons name={icon} size={20} color={colors.onTertiaryContainer} />
@@ -104,7 +105,7 @@ function QuickAction({
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.outline} />
       </Card>
-    </Pressable>
+    </Pulsable>
   );
 }
 

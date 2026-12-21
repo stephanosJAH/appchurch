@@ -1,7 +1,8 @@
+import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused, useRouter } from "expo-router";
 import { ReactNode, useMemo } from "react";
-import { Alert, Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Image, ScrollView, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
@@ -54,7 +55,7 @@ function Row({
   last?: boolean;
 }) {
   return (
-    <Pressable
+    <Pulsable
       accessibilityRole="button"
       className={`flex-row items-center gap-3 py-2.5 active:opacity-70 ${last ? "" : "border-b border-black/5"}`}
       onPress={onPress}
@@ -71,7 +72,7 @@ function Row({
         </View>
       )}
       <Ionicons name="chevron-forward" size={16} color={colors.outline} />
-    </Pressable>
+    </Pulsable>
   );
 }
 
@@ -117,9 +118,9 @@ function StatCard({
   );
   if (!onPress) return inner;
   return (
-    <Pressable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={onPress} className="active:opacity-80">
       {inner}
-    </Pressable>
+    </Pulsable>
   );
 }
 
@@ -353,7 +354,7 @@ export default function Perfil() {
 
           {/* Crédito del desarrollador. URL fija y https, pero igual pasa por
               abrirAdjunto() como todo Linking de la app. */}
-          <Pressable
+          <Pulsable
             onPress={() => abrirAdjunto("https://upampi.com")}
             className="mt-8 flex-row items-center justify-center gap-1.5 self-center active:opacity-70"
             accessibilityRole="link"
@@ -365,7 +366,7 @@ export default function Perfil() {
               style={{ width: 16, height: 16, borderRadius: 4 }}
             />
             <Muted>UPAMPI</Muted>
-          </Pressable>
+          </Pulsable>
           <VersionApp />
         </View>
       </ScrollView>
