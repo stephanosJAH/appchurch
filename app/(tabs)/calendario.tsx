@@ -1,3 +1,4 @@
+import { EstadoVacio, ErrorCarga } from "../../components/EstadoVacio";
 import { ScrollPortada } from "../../components/ScrollPortada";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -88,6 +89,9 @@ const CATEGORIAS: { key: Categoria; label: string; color: string }[] = [
   { key: "cumple", label: "Cumpleaños", color: colors.cumple },
 ];
 
+type Consulta = { isPending: boolean; isError: boolean; refetch: () => unknown };
+type RenderVacio = (reuniones: Consulta, siguiente?: Date) => ReactNode;
+
 export default function Calendario() {
   const enFoco = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -145,14 +149,49 @@ export default function Calendario() {
       return next;
     });
 
-  const { data: discipulados = [] } = useDiscipulados();
+  const discipuladosQ = useDiscipulados();
+  const discipulados = discipuladosQ.data ?? [];
   const inicio = startOfWeek(vista === "semana" ? fecha : startOfMonth(fecha));
   const fin = vista === "semana" ? addDays(inicio, 7) : addDays(startOfWeek(endOfMonth(fecha)), 7);
-  const { data: eventos = [] } = useEventosCalendario(inicio.toISOString(), fin.toISOString());
-  const { data: actividades = [] } = useActividadesActivas();
+  const eventosQ = useEventosCalendario(inicio.toISOString(), fin.toISOString());
+  const eventos = eventosQ.data ?? [];
+  const actividadesQ = useActividadesActivas();
+  const actividades = actividadesQ.data ?? [];
 
   // Cumpleaños de toda la congregación (directorio, visible a todo miembro activo).
-  const { data: miembros = [] } = useDirectorio();
+  const miembrosQ = useDirectorio();
+  const miembros = miembrosQ.data ?? [];
+
+  const renderVacio: RenderVacio = (reuniones, siguiente) => {
+    const todas = { texto: "Mostrar todas las categorías", ejecutar: () => setFiltros(new Set(CATEGORIAS.map(c => c.key))) };
+    if (!filtros.size) {
+      return <EstadoVacio icono="options-outline" titulo="Elegí qué querés ver"
+        detalle="Activá una categoría para consultar la agenda." accion={todas} />;
+    }
+    const consultas: Consulta[] = [];
+    if (filtros.has("discipulado")) consultas.push(discipuladosQ, reuniones);
+    if (filtros.has("evento")) consultas.push(eventosQ);
+    if (filtros.has("actividad")) consultas.push(actividadesQ);
+    if (filtros.has("cumple")) consultas.push(miembrosQ);
+    const fallidas = consultas.filter(c => c.isError);
+    if (fallidas.length) return <ErrorCarga reintentar={() => fallidas.forEach(c => void c.refetch())} />;
+    if (consultas.some(c => c.isPending)) return <Muted>Cargando agenda…</Muted>;
+    const semana = vista === "semana";
+    if (filtros.size < CATEGORIAS.length) {
+      return <EstadoVacio icono="options-outline" titulo="Sin coincidencias"
+        detalle={semana ? "No hay resultados para esta semana con los filtros elegidos." : "No hay resultados para este día con los filtros elegidos."}
+        accion={todas} />;
+    }
+    if (semana) return <EstadoVacio icono="calendar-outline" titulo="Una semana tranquila"
+      detalle="No hay actividades programadas para esta semana."
+      accion={{ texto: "Ver semana siguiente", ejecutar: () => cambiarPeriodo(1) }} />;
+    return <EstadoVacio icono="sunny-outline" titulo="Un día tranquilo"
+      detalle={toISODate(fecha) === toISODate(new Date()) ? "No tenés actividades programadas para hoy." : "No hay actividades programadas para este día."}
+      accion={siguiente ? {
+        texto: "Ver próxima fecha con actividad",
+        ejecutar: () => { setDireccion(1); setFecha(siguiente); },
+      } : { texto: "Ver mes siguiente", ejecutar: () => cambiarPeriodo(1) }} />;
+  };
 
   return (
     <Screen>
@@ -199,13 +238,13 @@ export default function Calendario() {
               >
                 {vista === "semana" ? (
                   <VistaSemana inicio={inicio} discipulados={discipulados} eventos={eventos}
-                    actividades={actividades} miembros={miembros} filtros={filtros} />
+                    actividades={actividades} miembros={miembros} filtros={filtros} renderVacio={renderVacio} />
                 ) : (
                   <VistaMes refMes={fecha} setFecha={dia => {
                     if (dia.getMonth() !== fecha.getMonth()) setDireccion(dia > fecha ? 1 : -1);
                     setFecha(dia);
                   }} discipulados={discipulados} eventos={eventos}
-                    actividades={actividades} miembros={miembros} filtros={filtros} />
+                    actividades={actividades} miembros={miembros} filtros={filtros} renderVacio={renderVacio} />
                 )}
               </Animated.View>
             </View>
@@ -411,6 +450,7 @@ function VistaSemana({
   actividades,
   miembros,
   filtros,
+  renderVacio,
 }: {
   inicio: Date;
   discipulados: import("../../lib/types").Discipulado[];
@@ -418,10 +458,12 @@ function VistaSemana({
   actividades: import("../../lib/types").Actividad[];
   miembros: DirectorioEntry[];
   filtros: Set<Categoria>;
+  renderVacio: RenderVacio;
 }) {
   const router = useRouter();
   const fin = addDays(inicio, 6);
-  const { data: reuniones = [] } = useReunionesSemana(toISODate(inicio), toISODate(fin));
+  const reunionesQ = useReunionesSemana(toISODate(inicio), toISODate(fin));
+  const reuniones = reunionesQ.data ?? [];
 
   const tieneReunion = (discipuladoId: string, fechaISO: string) =>
     reuniones.some((r) => r.discipulado_id === discipuladoId && r.fecha === fechaISO);
@@ -497,17 +539,7 @@ function VistaSemana({
     <>
       {dias}
 
-      {filtros.size === 0 && (
-        <Card>
-          <Muted>Seleccioná al menos un filtro para ver el calendario.</Muted>
-        </Card>
-      )}
-
-      {filtros.size > 0 && !dias.some(Boolean) && (
-        <Card>
-          <Muted>No hay actividades esta semana con los filtros seleccionados.</Muted>
-        </Card>
-      )}
+      {!dias.some(Boolean) && renderVacio(reunionesQ)}
     </>
   );
 }
@@ -522,6 +554,7 @@ function VistaMes({
   actividades,
   miembros,
   filtros,
+  renderVacio,
 }: {
   refMes: Date;
   setFecha: (fecha: Date) => void;
@@ -530,6 +563,7 @@ function VistaMes({
   actividades: import("../../lib/types").Actividad[];
   miembros: DirectorioEntry[];
   filtros: Set<Categoria>;
+  renderVacio: RenderVacio;
 }) {
   const router = useRouter();
   const hoyISO = toISODate(new Date());
@@ -540,7 +574,8 @@ function VistaMes({
     () => ({ desde: toISODate(semanas[0][0]), hasta: toISODate(semanas[semanas.length - 1][6]) }),
     [semanas]
   );
-  const { data: reuniones = [] } = useReunionesMes(rango.desde, rango.hasta);
+  const reunionesQ = useReunionesMes(rango.desde, rango.hasta);
+  const reuniones = reunionesQ.data ?? [];
 
   const discipuladosDe = (fecha: Date) =>
     !filtros.has("discipulado")
@@ -571,6 +606,13 @@ function VistaMes({
   const selEventos = eventosDe(seleccion);
   const selActividades = actividadesDe(selDate);
   const selCumples = cumplesDe(selDate);
+  const sinAgenda = !selDiscipulados.length && !selEventos.length && !selActividades.length && !selCumples.length;
+  const siguiente = sinAgenda && filtros.size === CATEGORIAS.length
+    ? semanas.flat().find(dia => dia > selDate && (
+        discipuladosDe(dia).length || eventosDe(toISODate(dia)).length ||
+        actividadesDe(dia).length || cumplesDe(dia).length
+      ))
+    : undefined;
 
   return (
     <>
@@ -661,14 +703,7 @@ function VistaMes({
           {seleccion === hoyISO ? <Animated.View entering={aparecer}><Chip tone="gold">Hoy</Chip></Animated.View> : null}
         </View>
 
-        {selDiscipulados.length === 0 &&
-        selEventos.length === 0 &&
-        selActividades.length === 0 &&
-        selCumples.length === 0 ? (
-          <Card>
-            <Muted>Sin actividades para este día.</Muted>
-          </Card>
-        ) : (
+        {sinAgenda ? renderVacio(reunionesQ, siguiente) : (
           <AgendaDia>
             {selDiscipulados.map((d) => (
               <DiscipuladoRow

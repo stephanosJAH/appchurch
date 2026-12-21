@@ -105,7 +105,9 @@ function labelMes(clave: string): string {
 
 type MesReuniones = { clave: string; total: number; reuniones: ReunionMinisterio[] };
 
-// Botón redondo sobre la foto: la portada no tiene barra de navegación propia.
+// Botón sobre la foto: la portada no tiene barra de navegación propia. Ícono
+// blanco sin fondo (al hacer scroll la barra pasa a medianoche); la sombra lo
+// separa de una foto clara.
 function BotonFlotante({
   icono,
   label,
@@ -121,10 +123,10 @@ function BotonFlotante({
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={label}
-      className="h-10 w-10 items-center justify-center rounded-full active:opacity-70"
-      style={{ backgroundColor: "rgba(251, 249, 248, 0.92)" }}
+      className="h-10 w-10 items-center justify-center active:opacity-70"
     >
-      <Ionicons name={icono} size={20} color={colors.primary} />
+      <Ionicons name={icono} size={24} color="#ffffff"
+        style={{ textShadowColor: "rgba(4,22,46,0.55)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }} />
     </Pressable>
   );
 }

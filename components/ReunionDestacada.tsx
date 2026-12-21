@@ -11,6 +11,10 @@ import { Predica } from "../lib/types";
 import { miniaturaDe } from "../lib/youtube";
 import { Button, Chip, Muted } from "./ui";
 
+// Portada mientras medios no carga el link del video (o si la miniatura falla):
+// la misma que usan la lista y el detalle de la prédica.
+const PORTADA_SIN_VIDEO = require("../assets/fondo-logo-centro.jpg");
+
 // Una semana: la reunión del domingo queda a mano hasta la siguiente. Más vieja
 // que eso ya no es "la reunión" y se busca en la pantalla de Prédicas.
 const DIAS_VISIBLE = 7;
@@ -54,7 +58,7 @@ export function ReunionDestacada({ reunion }: { reunion: Predica }) {
     <Pulsable accessibilityRole="button" onPress={abrir} style={[cardShadow, { marginTop: -48, zIndex: 1 }]}
       className="mx-4 rounded-2xl bg-white active:opacity-90">
       <View style={{ flexDirection: "row", alignItems: "center", padding: 12 }}>
-        <View className="flex-1 items-start" style={{ paddingRight: reunion.video_id ? 8 : 0 }}>
+        <View className="flex-1 items-start" style={{ paddingRight: 8 }}>
           <Chip tone="gold">{etiqueta}</Chip>
           <Text style={{ fontFamily: fonts.serifBold, color: colors.primary, fontSize: 25, lineHeight: 31 }} className="mt-2">
             {reunion.titulo}
@@ -62,30 +66,30 @@ export function ReunionDestacada({ reunion }: { reunion: Predica }) {
           <Muted style={{ color: colors.onSurfaceVariant }}>{detalle}</Muted>
           {reunion.cita_biblica ? <Muted>{reunion.cita_biblica}</Muted> : null}
           <View className="mt-3 flex-row flex-wrap items-center gap-2">
-            <Button title="Ver y tomar notas" size={reunion.video_id ? "sm" : "md"} onPress={abrir} />
+            <Button title="Ver y tomar notas" size="sm" onPress={abrir} />
             {reunion.pdf_path && (
               <Ionicons name="document-text-outline" size={21} color={colors.primary} accessibilityLabel="Tiene PDF" />
             )}
           </View>
         </View>
-        {reunion.video_id ? (
-          <View style={{ width: "50%", aspectRatio: 16 / 9, borderRadius: 10, overflow: "hidden", backgroundColor: colors.primary }}>
-            <Image ref={ref}
-              source={mostrarVideo
-                ? { uri: miniatura }
-                : require("../assets/images-2/fondo-logo-1080.jpg")}
-              onError={() => setFallida(miniatura)}
-              resizeMode="cover"
-              style={StyleSheet.absoluteFill}
-            />
+        <View style={{ width: "50%", aspectRatio: 16 / 9, borderRadius: 10, overflow: "hidden", backgroundColor: colors.primary }}>
+          <Image ref={ref}
+            source={mostrarVideo
+              ? { uri: miniatura }
+              : PORTADA_SIN_VIDEO}
+            onError={() => setFallida(miniatura)}
+            resizeMode="cover"
+            style={StyleSheet.absoluteFill}
+          />
+          {reunion.video_id ? (
             <View style={{
               position: "absolute", bottom: 5, right: 5, borderRadius: 5,
               padding: 3, backgroundColor: "rgba(4,22,46,0.82)",
             }}>
               <Ionicons name="logo-youtube" size={15} color="#fff" accessibilityLabel="Tiene video" />
             </View>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
       </View>
     </Pulsable>
   );

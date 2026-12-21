@@ -1,3 +1,4 @@
+import { EstadoVacio, ErrorCarga, SinResultados } from "../../components/EstadoVacio";
 import { useMiniatura } from "../../components/Transiciones";
 import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
@@ -277,7 +278,7 @@ export default function Actividades() {
     <Screen>
       {enFoco && <StatusBar style="light" />}
       <View style={{ backgroundColor: acuarela.medianoche }}>
-        <AppBar sobreAzul tabs={TABS} activeTab={tab} onTabChange={setTab} />
+        <AppBar sobreAzul sinCampana tabs={TABS} activeTab={tab} onTabChange={setTab} />
       </View>
       <View className="px-4 pt-3">
         <View
@@ -313,22 +314,20 @@ export default function Actividades() {
 
           {actividadesQ.isLoading ? (
             <Muted>Cargando…</Muted>
+          ) : actividadesQ.isError && !actividadesQ.data ? (
+            <ErrorCarga reintentar={() => void actividadesQ.refetch()} />
           ) : actividadesFiltradas.length === 0 ? (
-            <Card>
-              <Muted>
-                {t || filtro !== "todo"
-                  ? "No hay actividades que coincidan con tu búsqueda."
-                  : "No hay actividades semanales."}
-              </Muted>
-            </Card>
+            t || filtro !== "todo" ? (
+              <SinResultados limpiar={() => { setQ(""); setFiltro("todo"); }} />
+            ) : (
+              <EstadoVacio icono="repeat-outline"
+                titulo="Sin actividades semanales"
+                detalle="Acá vas a encontrar los encuentros que se repiten cada semana."
+                accion={{ texto: "Ver eventos", ejecutar: () => setTab("eventos") }} />
+            )
           ) : (
             <View>
-              <View className="mb-2.5 flex-row items-center justify-between">
-                <Label>Actividades semanales</Label>
-                {puedePublicar && !t ? (
-                  <LinkAction title="+ Nueva" onPress={() => router.push("/actividad-semanal/editar")} />
-                ) : null}
-              </View>
+              <Label className="mb-2.5">Actividades semanales</Label>
               <View className="gap-3">
                 {actividadesFiltradas.map((a) => (
                   <ActividadRow
@@ -339,16 +338,6 @@ export default function Actividades() {
                 ))}
               </View>
             </View>
-          )}
-
-          {puedePublicar && !t && (
-            <Pulsable onPress={() => router.push("/actividad-semanal/editar")} className="mt-4 active:opacity-70">
-              <View className="items-center justify-center rounded-2xl border border-dashed border-navy/30 bg-surface/40 px-2 py-6">
-                <Ionicons name="repeat-outline" size={24} color={colors.success} />
-                <Title className="mt-1 text-center text-base">Nueva actividad</Title>
-                <Muted className="text-center">Semanal, día fijo</Muted>
-              </View>
-            </Pulsable>
           )}
         </ScrollView>
 
@@ -367,14 +356,17 @@ export default function Actividades() {
 
           {eventosQ.isLoading ? (
             <Muted>Cargando…</Muted>
+          ) : eventosQ.isError && !eventosQ.data ? (
+            <ErrorCarga reintentar={() => void eventosQ.refetch()} />
           ) : eventosFiltrados.length === 0 ? (
-            <Card>
-              <Muted>
-                {t || filtro !== "todo"
-                  ? "No hay eventos que coincidan con tu búsqueda."
-                  : "No hay eventos vigentes."}
-              </Muted>
-            </Card>
+            t || filtro !== "todo" ? (
+              <SinResultados limpiar={() => { setQ(""); setFiltro("todo"); }} />
+            ) : (
+              <EstadoVacio icono="calendar-outline"
+                titulo="Sin eventos próximos"
+                detalle="Cuando se publique un evento, vas a ver acá la fecha y el lugar."
+                accion={{ texto: "Ver actividades", ejecutar: () => setTab("actividades") }} />
+            )
           ) : (
             <View>
               <Label className="mb-2.5">Próximos eventos</Label>
@@ -437,20 +429,10 @@ export default function Actividades() {
               </View>
             </View>
           )}
-
-          {puedePublicar && !t && (
-            <Pulsable onPress={() => router.push("/actividad/editar")} className="mt-4 active:opacity-70">
-              <View className="items-center justify-center rounded-2xl border border-dashed border-navy/30 bg-surface/40 px-2 py-6">
-                <Ionicons name="calendar-outline" size={24} color={colors.primaryContainer} />
-                <Title className="mt-1 text-center text-base">Nuevo evento</Title>
-                <Muted className="text-center">Único, con fecha</Muted>
-              </View>
-            </Pulsable>
-          )}
         </ScrollView>
       </Paneles>
 
-      {/* FAB: da de alta lo del panel que estás mirando */}
+      {/* FAB: única forma de dar de alta; crea lo del panel que estás mirando */}
       {puedePublicar && (
         <Pulsable
           onPress={() => router.push(tab === "actividades" ? "/actividad-semanal/editar" : "/actividad/editar")}

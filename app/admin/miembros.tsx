@@ -1,3 +1,4 @@
+import { EstadoVacio, ErrorCarga, SinResultados } from "../../components/EstadoVacio";
 import { SelectorSimple } from "../../components/SelectorSimple";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { confirmarGuardado } from "../../components/Confirmacion";
@@ -295,14 +296,13 @@ export default function AdminMiembros() {
           }}
           ListEmptyComponent={
             isLoading ? <ActivityIndicator color={colors.primary} /> : isError ? (
-              <Card>
-                <Muted className="mb-3">No se pudieron cargar los miembros.</Muted>
-                <Button title="Reintentar" onPress={() => refetch()} />
-              </Card>
-            ) : esperandoFiltro ? undefined : (
-              <Card>
-                <Muted>{q.trim() || filtroActual ? "No hay miembros que coincidan con los filtros." : "No hay miembros cargados."}</Muted>
-              </Card>
+              <ErrorCarga reintentar={() => void refetch()} />
+            ) : esperandoFiltro ? undefined : q.trim() || filtroActual ? (
+              <SinResultados limpiar={() => { setQ(""); setFiltro(null); Keyboard.dismiss(); }} />
+            ) : (
+              <EstadoVacio icono="people-outline" titulo="Tu primer miembro"
+                detalle="Agregá una ficha para empezar a organizar el padrón de la iglesia."
+                accion={{ texto: "Nuevo miembro", ejecutar: () => { setValidarNombre(false); setShowForm(true); } }} />
             )
           }
         />

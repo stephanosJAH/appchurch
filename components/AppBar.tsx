@@ -28,6 +28,8 @@ type AppBarProps<K extends string> = {
   // acompañado de <Paneles> para que el tap y el desliz muevan lo mismo.
   tabs?: readonly TabDef<K>[];
   sobreAzul?: boolean;
+  // Oculta la campana de anuncios del selector (Actividades no la lleva).
+  sinCampana?: boolean;
   activeTab?: K;
   onTabChange?: (tab: K) => void;
 };
@@ -122,7 +124,7 @@ export function AppBar<K extends string = FeedTab>(props: AppBarProps<K> = {}) {
             <Indicador medida={medida} abajo={-8} />
           </View>
           <View className="flex-row items-center gap-4">
-            <CampanaAnuncios sobreAzul={props.sobreAzul} onPress={() => router.push("/anuncios")} />
+            {!props.sinCampana && <CampanaAnuncios sobreAzul={props.sobreAzul} onPress={() => router.push("/anuncios")} />}
             {/* <Pressable onPress={() => router.push("/(tabs)/perfil")} className="active:opacity-70">
               <Avatar name={profile?.nombre_completo} size={36} />
             </Pressable> */}
