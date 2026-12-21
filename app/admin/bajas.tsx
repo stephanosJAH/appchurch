@@ -1,3 +1,5 @@
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import { Alert, FlatList, View } from "react-native";
 import { Body, Button, Card, Label, Muted, Screen, Title } from "../../components/ui";
@@ -24,7 +26,10 @@ export default function AdminBajas() {
       `«${d.nombre ?? d.descripcion_etaria ?? "Discipulado"}» vuelve a estar activo, sin discipulador asignado. ¿Confirmás?`,
       [
         { text: "Cancelar", style: "cancel" },
-        { text: "Reactivar", onPress: () => reactivar.mutate(d.id) },
+        { text: "Reactivar", onPress: () => reactivar.mutate(d.id, {
+          onSuccess: () => confirmarGuardado("Discipulado reactivado"),
+          onError: () => Alert.alert("Error", "No se pudo reactivar el discipulado."),
+        }) },
       ]
     );
   };
@@ -37,6 +42,7 @@ export default function AdminBajas() {
         keyExtractor={(d) => d.id}
         ListHeaderComponent={<Label className="mb-2">Dados de baja ({inactivos.length})</Label>}
         renderItem={({ item: d }) => (
+          <Animated.View exiting={FadeOut.duration(150)} layout={LinearTransition.duration(180)}>
           <Card className="mb-2.5">
             <Title numberOfLines={1}>{d.nombre ?? d.descripcion_etaria ?? "Discipulado"}</Title>
             <Muted className="mt-1">
@@ -58,10 +64,12 @@ export default function AdminBajas() {
                 variant="outline"
                 size="sm"
                 onPress={() => onReactivar(d)}
-                loading={reactivar.isPending}
+                disabled={reactivar.isPending}
+                loading={reactivar.isPending && reactivar.variables === d.id}
               />
             </View>
           </Card>
+          </Animated.View>
         )}
         ListEmptyComponent={
           !isLoading ? (

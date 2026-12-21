@@ -1,3 +1,4 @@
+import { Cifra } from "../../components/Cifra";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -5,7 +6,6 @@ import { Pressable, ScrollView, View } from "react-native";
 import {
   Body,
   Card,
-  Display,
   Headline,
   Label,
   Muted,
@@ -147,6 +147,7 @@ export default function AdminOfrendas() {
 
   const disc = useOfrendas(desde, hasta);
   const min = useOfrendasMinisterio(desde, hasta);
+  const totalesListos = disc.isSuccess && min.isSuccess;
   const cargando = disc.isLoading || min.isLoading;
 
   const filas = useMemo<Fila[]>(() => {
@@ -285,7 +286,7 @@ export default function AdminOfrendas() {
             <Ionicons name="wallet" size={140} color={colors.tertiaryDim} />
           </View>
           <Label className="text-navy-soft">Total del mes</Label>
-          <Display className="mt-1 text-cream">{formatMoneda(mes.total)}</Display>
+          <View className="mt-1"><Cifra formato="moneda" clara valor={totalesListos ? mes.total : null} /></View>
           {/* `navy-soft` y no `navy-on`: el #8292b0 sobre navy no llega a AA */}
           <Body className="mt-0.5 text-navy-soft">
             {mes.filas.length} {mes.filas.length === 1 ? "reunión" : "reuniones"} ·{" "}
@@ -462,7 +463,7 @@ export default function AdminOfrendas() {
         {/* Acumulado de la ventana */}
         <Card className="mt-5">
           <Label>Acumulado · últimos {MESES_VENTANA} meses</Label>
-          <Display className="mt-1">{formatMoneda(totalVentana)}</Display>
+          <View className="mt-1"><Cifra formato="moneda" valor={totalesListos ? totalVentana : null} /></View>
           <Muted className="mt-1">
             Promedio {formatMoneda(promedio)} por mes con ofrendas · {filas.length}{" "}
             {filas.length === 1 ? "reunión" : "reuniones"}

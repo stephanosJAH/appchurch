@@ -9,10 +9,12 @@ export function FotoMinisterio({
   nombre,
   imagenUrl,
   size = 56,
+  imagenRef,
 }: {
   nombre: string;
   imagenUrl: string | null | undefined;
   size?: number;
+  imagenRef?: React.Ref<React.ComponentRef<typeof Image>>;
 }) {
   return (
     <View
@@ -25,7 +27,7 @@ export function FotoMinisterio({
       }}
     >
       {imagenUrl ? (
-        <Image
+        <Image ref={imagenRef}
           source={{ uri: imagenUrl }}
           resizeMode="cover"
           accessibilityIgnoresInvertColors

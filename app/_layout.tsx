@@ -1,3 +1,5 @@
+import { useReducedMotion } from "react-native-reanimated";
+import { Transiciones } from "../components/Transiciones";
 import "../global.css";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -14,6 +16,7 @@ import {
 } from "@expo-google-fonts/source-serif-4";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
+import { Confirmacion } from "../components/Confirmacion";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import {
@@ -97,6 +100,7 @@ function ProfileErrorScreen({ onRetry, onSignOut }: { onRetry: () => void; onSig
 // Redirige según haya o no sesión: protege las rutas autenticadas
 // y saca al usuario logueado de la pantalla de login.
 function AuthGate() {
+  const animacionFoto = useReducedMotion() ? "none" : "fade";
   const { session, loading, profile, profileError, signOut, refreshProfile } = useAuth();
   const segments = useSegments();
   const router = useRouter();
@@ -154,14 +158,14 @@ function AuthGate() {
       <Stack.Screen name="directorio" options={{ title: "Directorio" }} />
       <Stack.Screen name="cumpleanos" options={{ title: "Cumpleaños" }} />
       <Stack.Screen name="contenido" options={{ title: "Prédicas" }} />
-      <Stack.Screen name="predica/[id]" options={{ title: "Prédica" }} />
+      <Stack.Screen name="predica/[id]" options={{ animation: animacionFoto, title: "Prédica" }} />
       <Stack.Screen name="predica/editar" options={{ title: "Prédica" }} />
       <Stack.Screen name="mis-datos" options={{ title: "Mis datos" }} />
       <Stack.Screen name="ofrendas" options={{ title: "Ofrendas" }} />
       <Stack.Screen name="anuncios" options={{ title: "Anuncios" }} />
-      <Stack.Screen name="actividad/[id]" options={{ title: "Evento" }} />
+      <Stack.Screen name="actividad/[id]" options={{ animation: animacionFoto, title: "Evento" }} />
       <Stack.Screen name="actividad/editar" options={{ title: "Evento" }} />
-      <Stack.Screen name="actividad-semanal/[id]" options={{ title: "Actividad" }} />
+      <Stack.Screen name="actividad-semanal/[id]" options={{ animation: animacionFoto, title: "Actividad" }} />
       <Stack.Screen name="actividad-semanal/editar" options={{ title: "Actividad" }} />
       <Stack.Screen name="discipulado/[id]" options={{ title: "Discipulado" }} />
       <Stack.Screen name="discipulado/editar" options={{ title: "Discipulado" }} />
@@ -169,7 +173,7 @@ function AuthGate() {
       <Stack.Screen name="discipulado/historial" options={{ title: "Historial" }} />
       <Stack.Screen name="discipulado/pausa" options={{ title: "Pausa" }} />
       <Stack.Screen name="mi-grupo/[id]" options={{ title: "Mi discipulado" }} />
-      <Stack.Screen name="ministerio/[id]" options={{ title: "Ministerio" }} />
+      <Stack.Screen name="ministerio/[id]" options={{ animation: animacionFoto, title: "Ministerio" }} />
       <Stack.Screen name="ministerio/editar" options={{ title: "Ministerio" }} />
       <Stack.Screen name="ministerio/integrantes" options={{ title: "Integrantes" }} />
       <Stack.Screen
@@ -188,10 +192,13 @@ function AuthGate() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* Con barra, el borde inferior del dispositivo lo cubre ella: las
           pantallas no deben sumar `insets.bottom` otra vez (FABs, listas). */}
-      <SafeAreaInsetsContext.Provider value={conBarra ? { ...insets, bottom: 0 } : insets}>
-        <View style={{ flex: 1 }}>{stack}</View>
-      </SafeAreaInsetsContext.Provider>
-      {conBarra ? <BarraNavegacion /> : null}
+      <Transiciones>
+        <SafeAreaInsetsContext.Provider value={conBarra ? { ...insets, bottom: 0 } : insets}>
+          <View style={{ flex: 1 }}>{stack}</View>
+        </SafeAreaInsetsContext.Provider>
+        {conBarra ? <BarraNavegacion /> : null}
+      </Transiciones>
+      <Confirmacion />
     </View>
   );
 }

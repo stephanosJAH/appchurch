@@ -1,3 +1,7 @@
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { confirmarGuardado } from "../../components/Confirmacion";
+import { SelectorSimple } from "../../components/SelectorSimple";
+import { useOpcionesDiscipulado } from "../../lib/queries/opcionesDiscipulado";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -30,6 +34,7 @@ import {
 } from "../../lib/queries/miembros";
 import {
   ParticipacionDeMiembro,
+  useCambiarDiscipulados,
   useDesasociarParticipacion,
   useParticipacionesDeMiembro,
 } from "../../lib/queries/participaciones";
@@ -63,7 +68,9 @@ export default function MiembroDetalle() {
 
   const { data: miembro, isLoading } = useMiembro(miembroId);
   const { data: tieneCuenta, isLoading: cargandoCuenta } = useMiembroTieneCuenta(miembroId);
-  const { data: participaciones = [] } = useParticipacionesDeMiembro(miembroId);
+  const grupos = useParticipacionesDeMiembro(miembroId);
+  const participaciones = grupos.data ?? [];
+  const cambiarGrupos = useCambiarDiscipulados(miembroId);
   // La cuenta enlazada a esta ficha: solo para admin, que es quien administra
   // roles (app/admin/usuarios.tsx). Al obrero la RLS le devolvería null igual.
   const { data: cuenta } = useCuentaDeMiembro(miembroId, isAdmin);
@@ -89,6 +96,30 @@ export default function MiembroDetalle() {
   const gruposQueGestiono = participaciones.filter(
     (p) => isAdmin || p.discipulado?.discipulador_id === profile?.id
   );
+  const catalogo = useOpcionesDiscipulado(puedeEditarDatos);
+  const { opciones } = catalogo;
+  const disponibles = new Set(opciones.map(op => op.id));
+  const actuales = gruposQueGestiono.map(p => p.discipulado_id).filter(id => disponibles.has(id));
+  // Cada selector se identifica por su grupo original. Un cambio de orden
+  // al refrescar la ficha no puede modificar otra participación.
+  const [seleccion, setSeleccion] = useState<Record<string, string | null>>({});
+  const filas = actuales.length ? actuales : [null];
+  const elegidos = filas.map(id => {
+    const elegido = seleccion[id ?? "nuevo"];
+    return elegido === undefined ? id : elegido;
+  });
+  const quitar = actuales.filter(id => !elegidos.includes(id));
+  const sumar = elegidos.filter((id): id is string => id !== null && !actuales.includes(id));
+  const cambioGrupo = quitar.length > 0 || sumar.length > 0;
+  const errorGrupos = grupos.isError || catalogo.isError;
+  const cargandoGrupos = grupos.isPending || catalogo.isPending;
+  const cambioExterno = Object.keys(seleccion).some(key => !filas.some(id => (id ?? "nuevo") === key));
+  const gruposInvalidos = cambioExterno || elegidos.some(id => !disponibles.has(id))
+    || sumar.length !== new Set(sumar).size;
+  const gruposConBajaDirecta = puedeEditarDatos
+    ? gruposQueGestiono.filter(p => !disponibles.has(p.discipulado_id) && !cargandoGrupos && !errorGrupos)
+    : gruposQueGestiono;
+  const [guardando, setGuardando] = useState(false);
 
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
@@ -120,13 +151,12 @@ export default function MiembroDetalle() {
   // Un texto que solo quedó con marcas sueltas o espacios no es una nota.
   const notasAGuardar = () => (estaVacio(notas) ? null : notas.trim());
 
-  const guardar = async () => {
-    if (!nombre.trim()) {
-      Alert.alert("Falta el nombre", "Ingresá al menos el nombre.");
-      return;
-    }
+  const [validarNombre, setValidarNombre] = useState(false);
+  const guardarCambios = async () => {
+    setGuardando(true);
+    let guardandoGrupos = false;
     try {
-      await upsert.mutateAsync({
+      const datos = {
         id: miembroId,
         nombre: nombre.trim(),
         apellido: apellido.trim() || null,
@@ -139,16 +169,46 @@ export default function MiembroDetalle() {
         // Solo el admin manda esta columna: el trigger de 0022 rechaza el
         // cambio de cualquier otro, y mandarla sin poder cambiarla no aporta.
         ...(isAdmin ? { activo } : {}),
-      });
+      };
+      if (miembro && Object.entries(datos).some(([k, v]) => miembro[k as keyof typeof miembro] !== v)) {
+        await upsert.mutateAsync(datos);
+      }
       // La columna `notas` solo se escribe por la RPC (nunca por el upsert),
       // pero este botón también arrastra lo que haya quedado escrito arriba.
       if (notasCambiadas) await guardarNotas.mutateAsync({ id: miembroId, notas: notasAGuardar() });
-      Alert.alert("Listo", "Datos actualizados.", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
+      if (cambioGrupo) {
+        guardandoGrupos = true;
+        await cambiarGrupos.mutateAsync({ quitar, sumar });
+      }
+      confirmarGuardado("Datos actualizados");
+      router.back();
     } catch (e: any) {
-      Alert.alert("Error", e.message ?? "No se pudieron guardar los cambios.");
+      if (guardandoGrupos) {
+        Alert.alert("No se pudo cambiar el discipulado", "Revisá la asignación y volvé a guardar. Los datos personales y las notas se guardan por separado.");
+      } else {
+        Alert.alert("Error", e.message ?? "No se pudieron guardar los cambios.");
+      }
+    } finally {
+      setGuardando(false);
     }
+  };
+
+  const guardar = () => {
+    setValidarNombre(true);
+    if (!nombre.trim() || guardando || gruposInvalidos) return;
+    if (!quitar.length) return void guardarCambios();
+    const nombres = (ids: string[]) => opciones.filter(op => op.id && ids.includes(op.id))
+      .map(op => op.nombre).join(", ");
+    Alert.alert(
+      "Confirmar cambio de discipulado",
+      `Se quitará a ${nombre} de ${nombres(quitar)}.` +
+        (sumar.length ? ` Se asignará a ${nombres(sumar)}.` : "") +
+        " Se conserva el historial de asistencia.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Confirmar", onPress: guardarCambios },
+      ]
+    );
   };
 
   const nombreDeGrupo = (p: ParticipacionDeMiembro) =>
@@ -167,6 +227,7 @@ export default function MiembroDetalle() {
           style: "destructive",
           onPress: () =>
             desasociar.mutate(p.id, {
+              onSuccess: () => confirmarGuardado("Se quitó del discipulado"),
               onError: (e: any) =>
                 Alert.alert("Error", e.message ?? "No se pudo quitar del discipulado."),
             }),
@@ -178,7 +239,7 @@ export default function MiembroDetalle() {
   const onGuardarNotas = async () => {
     try {
       await guardarNotas.mutateAsync({ id: miembroId, notas: notasAGuardar() });
-      Alert.alert("Listo", "Notas actualizadas.");
+      confirmarGuardado("Notas actualizadas");
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "No se pudieron guardar las notas.");
     }
@@ -190,7 +251,10 @@ export default function MiembroDetalle() {
   const esMiCuenta = !!cuenta && cuenta.id === profile?.id;
   const cambiarRol = (rol: RolApp) => {
     if (!cuenta || cuenta.rol === rol) return;
-    const accion = () => updateRol.mutate({ id: cuenta.id, rol });
+    const accion = () => updateRol.mutate({ id: cuenta.id, rol }, {
+      onSuccess: () => confirmarGuardado("Rol actualizado"),
+      onError: () => Alert.alert("Error", "No se pudo cambiar el rol."),
+    });
     if (rol === "admin") {
       Alert.alert(
         "Hacer administrador",
@@ -265,7 +329,7 @@ export default function MiembroDetalle() {
         </>
       ) : (
         <Card>
-          <Field label="Nombre" value={nombre} onChangeText={setNombre} autoCapitalize="words" />
+          <Field label="Nombre" value={nombre} error={validarNombre && !nombre.trim() ? "Ingresá el nombre." : undefined} onChangeText={setNombre} autoCapitalize="words" />
           <Field label="Apellido" value={apellido} onChangeText={setApellido} autoCapitalize="words" placeholder="Opcional" />
 
           <Label className="mb-1.5">Sexo</Label>
@@ -317,7 +381,32 @@ export default function MiembroDetalle() {
           <Field label="Teléfono" value={telefono} onChangeText={setTelefono} keyboardType="phone-pad" placeholder="Opcional" />
           <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="Opcional" />
 
-          <Button title="Guardar cambios" onPress={guardar} loading={upsert.isPending} />
+          {errorGrupos ? (
+            <View className="mb-4 gap-2">
+              <Muted>No se pudieron cargar los discipulados.</Muted>
+              <Button title="Reintentar" variant="outline" size="sm"
+                onPress={() => { void grupos.refetch(); void catalogo.refetch(); }} />
+            </View>
+          ) : cargandoGrupos ? (
+            <Muted className="mb-4">Cargando discipulados…</Muted>
+          ) : filas.map((id, i) => (
+            <SelectorSimple
+              key={id ?? "nuevo"}
+              etiqueta={filas.length === 1 ? "Discipulado (opcional)" : `Discipulado ${i + 1}`}
+              valor={elegidos[i]}
+              opciones={opciones.filter(op => !op.id || op.id === elegidos[i] || !elegidos.includes(op.id))}
+              alElegir={valor => setSeleccion(prev => ({ ...prev, [id ?? "nuevo"]: valor }))}
+              bloqueado={guardando}
+            />
+          ))}
+          {gruposInvalidos && !cargandoGrupos && !errorGrupos && (
+            <View className="mb-3 gap-2">
+              <Muted className="text-danger">Cambiaron los grupos disponibles. Revisá la asignación.</Muted>
+              <Button title="Restaurar asignación actual" size="sm" variant="outline" onPress={() => setSeleccion({})} />
+            </View>
+          )}
+          <Button title="Guardar cambios" onPress={guardar} loading={guardando || guardarNotas.isPending}
+            disabled={gruposInvalidos || (Object.keys(seleccion).length > 0 && (errorGrupos || cargandoGrupos))} />
         </Card>
       )}
 
@@ -338,7 +427,8 @@ export default function MiembroDetalle() {
             ayuda="Privadas: las ves vos y los administradores, no la persona."
           />
           <Button
-            title="Guardar notas"
+            title={guardarNotas.isSuccess && !notasCambiadas ? "Guardado" : "Guardar notas"}
+            icon={guardarNotas.isSuccess && !notasCambiadas ? "checkmark" : undefined}
             onPress={onGuardarNotas}
             disabled={!notasCambiadas}
             loading={guardarNotas.isPending}
@@ -349,12 +439,13 @@ export default function MiembroDetalle() {
       {/* Grupos donde participa, con la baja. El botón lo ve el admin y el
           discipulador del grupo: quién puede de verdad lo decide la RLS de
           `participaciones` (0002), que además ya recortó esta lista. */}
-      {gruposQueGestiono.length > 0 && (
+      {gruposConBajaDirecta.length > 0 && (
         <Card className="mt-4">
-          <Label>{gruposQueGestiono.length === 1 ? "Discipulado" : "Discipulados"}</Label>
+          <Label>{gruposConBajaDirecta.length === 1 ? "Discipulado" : "Discipulados"}</Label>
           <View className="mt-2 gap-2.5">
-            {gruposQueGestiono.map((p) => (
-              <View key={p.id} className="flex-row items-center gap-3">
+            {gruposConBajaDirecta.map((p) => (
+              <Animated.View key={p.id} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(180)}
+                style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <Body className="flex-1 text-ink" numberOfLines={2}>
                   {nombreDeGrupo(p)}
                 </Body>
@@ -366,7 +457,7 @@ export default function MiembroDetalle() {
                   disabled={desasociar.isPending}
                   loading={desasociar.isPending && desasociar.variables === p.id}
                 />
-              </View>
+              </Animated.View>
             ))}
           </View>
           <Muted className="mt-3">

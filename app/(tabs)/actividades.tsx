@@ -1,3 +1,4 @@
+import { useMiniatura } from "../../components/Transiciones";
 import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
@@ -58,12 +59,13 @@ function fechaHora(iso: string) {
 
 function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
   const horario = `${formatHora(a.hora_inicio)}${a.hora_fin ? ` – ${formatHora(a.hora_fin)}` : ""}`;
+  const foto = useMiniatura(a.adjunto_url, 10, onPress);
   return (
-    <Pulsable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={foto.navegar} className="active:opacity-80">
       <Card>
         <View className="flex-row gap-3">
           {a.adjunto_url && a.adjunto_tipo === "imagen" ? (
-            <Image source={{ uri: a.adjunto_url }} style={{ width: 60, height: 60, borderRadius: 10 }} />
+            <Image ref={foto.ref} source={{ uri: a.adjunto_url }} style={{ width: 60, height: 60, borderRadius: 10 }} />
           ) : (
             <View className="h-[60px] w-[60px] items-center justify-center rounded-[10px] bg-surface-mid">
               <Ionicons name="repeat" size={24} color={colors.success} />
@@ -98,12 +100,13 @@ function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
 /* ============================ Card de evento único ============================ */
 
 function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
+  const foto = useMiniatura(e.adjunto_url, 10, onPress);
   return (
-    <Pulsable onPress={onPress} className="active:opacity-80">
+    <Pulsable onPress={foto.navegar} className="active:opacity-80">
       <Card>
         <View className="flex-row gap-3">
           {e.adjunto_url && e.adjunto_tipo === "imagen" ? (
-            <Image source={{ uri: e.adjunto_url }} style={{ width: 60, height: 60, borderRadius: 10 }} />
+            <Image ref={foto.ref} source={{ uri: e.adjunto_url }} style={{ width: 60, height: 60, borderRadius: 10 }} />
           ) : e.adjunto_url ? (
             <View className="h-[60px] w-[60px] items-center justify-center rounded-[10px] bg-surface-mid">
               <Ionicons name="document-text-outline" size={24} color={colors.primaryContainer} />
@@ -261,6 +264,7 @@ export default function Actividades() {
   }, [actividades, t, filtro]);
 
   const [destacado, ...restoEventos] = eventosFiltrados;
+  const portada = useMiniatura(destacado?.adjunto_url, 16, () => irADetalleEvento(destacado.id));
   const onRefresh = () => {
     eventosQ.refetch();
     actividadesQ.refetch();
@@ -377,12 +381,12 @@ export default function Actividades() {
 
               {/* Destacado (solo sin búsqueda activa) */}
               {destacado && !t && (
-                <Pulsable onPress={() => irADetalleEvento(destacado.id)} className="active:opacity-90">
+                <Pulsable onPress={portada.navegar} className="active:opacity-90">
                   <Card className="mb-3 overflow-hidden p-0">
                     <View className="h-28 justify-end bg-navy p-4">
                       {destacado.adjunto_url && destacado.adjunto_tipo === "imagen" ? (
                         <Image
-                          source={{ uri: destacado.adjunto_url }}
+                          ref={portada.ref} source={{ uri: destacado.adjunto_url }}
                           resizeMode="cover"
                           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.55 }}
                         />
@@ -419,7 +423,7 @@ export default function Actividades() {
                         ) : (
                           <View />
                         )}
-                        <LinkAction title="Detalles" onPress={() => irADetalleEvento(destacado.id)} />
+                        <LinkAction title="Detalles" onPress={portada.navegar} />
                       </View>
                     </View>
                   </Card>

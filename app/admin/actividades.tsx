@@ -1,3 +1,5 @@
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Alert, Image, View } from "react-native";
@@ -24,6 +26,7 @@ export default function AdminActividades() {
         style: "destructive",
         onPress: () =>
           del.mutate(id, {
+            onSuccess: () => confirmarGuardado("Actividad eliminada"),
             onError: (e: any) => Alert.alert("Error", e.message ?? "No se pudo eliminar la actividad."),
           }),
       },
@@ -37,41 +40,43 @@ export default function AdminActividades() {
       <Label className="mb-2 mt-4">Actividades ({actividades.length})</Label>
       <View className="gap-2.5">
         {actividades.map((a) => (
-          <Card key={a.id}>
-            <View className="mb-2 flex-row items-center justify-between gap-2">
-              <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} className="flex-1" />
-              {!a.activa && <Chip tone="neutral">inactiva</Chip>}
-            </View>
-            <View className="flex-row gap-3">
-              {a.adjunto_url && a.adjunto_tipo === "imagen" ? (
-                <Image source={{ uri: a.adjunto_url }} style={{ width: 56, height: 56, borderRadius: 8 }} />
-              ) : a.adjunto_url ? (
-                <View className="h-14 w-14 items-center justify-center rounded-lg bg-surface-mid">
-                  <Ionicons name="document-text-outline" size={22} color={colors.primaryContainer} />
-                </View>
-              ) : null}
-              <View className="flex-1">
-                <Title numberOfLines={2} className="text-base">{a.titulo}</Title>
-                <Muted className="mt-1">
-                  {formatDiasSemana(a.dias_semana)} · {formatHora(a.hora_inicio)}
-                </Muted>
+          <Animated.View key={a.id} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(180)}>
+            <Card>
+              <View className="mb-2 flex-row items-center justify-between gap-2">
+                <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} className="flex-1" />
+                {!a.activa && <Chip tone="neutral">inactiva</Chip>}
               </View>
-            </View>
-            {a.descripcion ? (
-              <Body className="mt-2" numberOfLines={2}>
-                {aTextoPlano(a.descripcion)}
-              </Body>
-            ) : null}
-            <View className="mt-3 flex-row gap-2">
-              <Button
-                title="Editar"
-                variant="outline"
-                size="sm"
-                onPress={() => router.push({ pathname: "/actividad-semanal/editar", params: { id: a.id } })}
-              />
-              <Button title="Eliminar" variant="danger" size="sm" onPress={() => eliminar(a.id)} />
-            </View>
-          </Card>
+              <View className="flex-row gap-3">
+                {a.adjunto_url && a.adjunto_tipo === "imagen" ? (
+                  <Image source={{ uri: a.adjunto_url }} style={{ width: 56, height: 56, borderRadius: 8 }} />
+                ) : a.adjunto_url ? (
+                  <View className="h-14 w-14 items-center justify-center rounded-lg bg-surface-mid">
+                    <Ionicons name="document-text-outline" size={22} color={colors.primaryContainer} />
+                  </View>
+                ) : null}
+                <View className="flex-1">
+                  <Title numberOfLines={2} className="text-base">{a.titulo}</Title>
+                  <Muted className="mt-1">
+                    {formatDiasSemana(a.dias_semana)} · {formatHora(a.hora_inicio)}
+                  </Muted>
+                </View>
+              </View>
+              {a.descripcion ? (
+                <Body className="mt-2" numberOfLines={2}>
+                  {aTextoPlano(a.descripcion)}
+                </Body>
+              ) : null}
+              <View className="mt-3 flex-row gap-2">
+                <Button
+                  title="Editar"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => router.push({ pathname: "/actividad-semanal/editar", params: { id: a.id } })}
+                />
+                <Button title="Eliminar" disabled={del.isPending} loading={del.isPending && del.variables === a.id} variant="danger" size="sm" onPress={() => eliminar(a.id)} />
+              </View>
+            </Card>
+          </Animated.View>
         ))}
       </View>
     </KeyboardScrollView>

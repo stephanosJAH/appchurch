@@ -1,8 +1,10 @@
+import { useBarraDetalle } from "../../components/BarraCompacta";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, TextInput, View } from "react-native";
+import Animated, { FadeIn, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import { PortadaPredica } from "../../components/Predicaciones";
 import { RichTextView } from "../../components/RichTextView";
 import {
@@ -34,6 +36,9 @@ export default function PredicaDetalle() {
   const { data: predica, isLoading } = usePredica(id);
   const { puedoPublicar } = usePuedoPublicarPredicas();
 
+  const [fin, setFin] = useState(320);
+  const barra = useBarraDetalle(predica?.titulo ?? "", fin, undefined, "Prédica", true);
+
   if (isLoading) {
     return (
       <Screen className="items-center justify-center">
@@ -52,10 +57,12 @@ export default function PredicaDetalle() {
   const pdf = urlPdfPredica(predica.pdf_path);
 
   return (
-    <KeyboardScrollView>
+    <KeyboardScrollView scrollEventThrottle={16}
+      onScroll={e => { barra.y.value = e.nativeEvent.contentOffset.y; }}>
       <Stack.Screen
         options={{
           title: "Prédica",
+          ...barra.opciones,
           headerRight: puedoPublicar
             ? () => (
                 <Pressable
@@ -122,44 +129,48 @@ export default function PredicaDetalle() {
         </View>
       )}
 
-      <Headline>{predica.titulo}</Headline>
-      <Muted className="mt-1 capitalize">{fechaLabel(predica.fecha)}</Muted>
-      {(predica.predicador || predica.cita_biblica) && (
-        <View className="mt-3 gap-1.5">
-          {predica.predicador && (
-            <View className="flex-row items-center gap-2">
-              <Ionicons name="person-outline" size={15} color={colors.onSurfaceVariant} />
-              <Body>{predica.predicador}</Body>
-            </View>
-          )}
-          {predica.cita_biblica && (
-            <View className="flex-row items-center gap-2">
-              <Ionicons name="book-outline" size={15} color={colors.onSurfaceVariant} />
-              <Body>{predica.cita_biblica}</Body>
-            </View>
-          )}
-        </View>
-      )}
+      <Animated.View entering={FadeIn.duration(220)}
+        onLayout={({ nativeEvent: { layout } }) => setFin(layout.y + layout.height)}>
+        <Headline>{predica.titulo}</Headline>
+      </Animated.View>
+      <Animated.View entering={FadeIn.delay(60).duration(240)}>
+        <Muted className="mt-1 capitalize">{fechaLabel(predica.fecha)}</Muted>
+        {(predica.predicador || predica.cita_biblica) && (
+          <View className="mt-3 gap-1.5">
+            {predica.predicador && (
+              <View className="flex-row items-center gap-2">
+                <Ionicons name="person-outline" size={15} color={colors.onSurfaceVariant} />
+                <Body>{predica.predicador}</Body>
+              </View>
+            )}
+            {predica.cita_biblica && (
+              <View className="flex-row items-center gap-2">
+                <Ionicons name="book-outline" size={15} color={colors.onSurfaceVariant} />
+                <Body>{predica.cita_biblica}</Body>
+              </View>
+            )}
+          </View>
+        )}
 
-      {pdf && (
-        <View className="mt-4 self-start">
-          <Button
-            title="Abrir resumen en PDF"
-            icon="document-text-outline"
-            variant="outline"
-            onPress={() => abrirAdjunto(pdf)}
-          />
-        </View>
-      )}
+        {pdf && (
+          <View className="mt-4 self-start">
+            <Button
+              title="Abrir resumen en PDF"
+              icon="document-text-outline"
+              variant="outline"
+              onPress={() => abrirAdjunto(pdf)}
+            />
+          </View>
+        )}
 
-      {!estaVacio(predica.resumen ?? "") && (
-        <Card className="mt-5">
-          <Label className="mb-2">Resumen</Label>
-          <RichTextView descripcion={predica.resumen} />
-        </Card>
-      )}
-
-      <MisNotas predicaId={predica.id} />
+        {!estaVacio(predica.resumen ?? "") && (
+          <Card className="mt-5">
+            <Label className="mb-2">Resumen</Label>
+            <RichTextView descripcion={predica.resumen} />
+          </Card>
+        )}
+      </Animated.View>
+      <MisNotas key={predica.id} predicaId={predica.id} />
     </KeyboardScrollView>
   );
 }
@@ -187,6 +198,11 @@ function MisNotas({ predicaId }: { predicaId: string }) {
 
   const [texto, setTexto] = useState("");
   const [estado, setEstado] = useState<Estado>("cargando");
+  const [enFoco, setEnFoco] = useState(false);
+  const [sinSincronizar, setSinSincronizar] = useState(false);
+  const reducido = useReducedMotion();
+  const cambios = useRef(false);
+  const montado = useRef(false);
   const ultimoGuardado = useRef<string | null>(null);
   const textoActual = useRef("");
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -199,27 +215,41 @@ function MisNotas({ predicaId }: { predicaId: string }) {
       temporizador.current = null;
     }
     const valor = textoActual.current;
-    if (enVuelo.current || valor === ultimoGuardado.current) return;
+    if (!cambios.current || enVuelo.current) return;
+    if (valor === ultimoGuardado.current) {
+      cambios.current = false;
+      void AsyncStorage.removeItem(claveBorrador).catch(() => {});
+      setSinSincronizar(false);
+      setEstado("guardado");
+      return;
+    }
     enVuelo.current = true;
     setEstado("guardando");
     try {
       await guardar.mutateAsync(valor);
       ultimoGuardado.current = valor;
       if (textoActual.current === valor) {
-        await AsyncStorage.removeItem(claveBorrador).catch(() => {});
+        cambios.current = false;
+        void AsyncStorage.removeItem(claveBorrador).catch(() => {});
+        setSinSincronizar(false);
         setEstado("guardado");
       }
     } catch {
       // El texto ya está en el teléfono. Se reintenta solo, sin apuro, para no
       // martillar la red mientras no hay señal.
+      // Una respuesta perdida no confirma si el servidor aplicó el cambio.
+      ultimoGuardado.current = null;
       enVuelo.current = false;
+      if (!montado.current) return;
+      setSinSincronizar(true);
       setEstado("sin-conexion");
+      if (temporizador.current) clearTimeout(temporizador.current);
       temporizador.current = setTimeout(() => void subir(), REINTENTO_SIN_CONEXION);
       return;
     }
     enVuelo.current = false;
     // Si se siguió escribiendo mientras subía, va otra vuelta.
-    if (textoActual.current !== ultimoGuardado.current) programar();
+    if (montado.current && cambios.current) programar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claveBorrador, guardar.mutateAsync]);
 
@@ -238,12 +268,15 @@ function MisNotas({ predicaId }: { predicaId: string }) {
       const guardado = nota?.texto ?? "";
       // Si la consulta falló, no sabemos qué hay en la base: el borrador manda,
       // y sin borrador no se sube nada hasta que la persona escriba.
+      if (!montado.current) return;
       ultimoGuardado.current = isError ? null : guardado;
       const inicial = borrador ?? guardado;
       textoActual.current = inicial;
       setTexto(inicial);
-      if (borrador !== null && borrador !== guardado) {
-        setEstado("pendiente");
+      if (borrador !== null && (isError || borrador !== guardado)) {
+        cambios.current = true;
+        setSinSincronizar(true);
+        setEstado("sin-conexion");
         programar();
       } else {
         setEstado("listo");
@@ -254,16 +287,19 @@ function MisNotas({ predicaId }: { predicaId: string }) {
 
   // Al salir de la pantalla o pasar la app a segundo plano, se sube lo que haya.
   useEffect(() => {
+    montado.current = true;
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active") void subir();
     });
     return () => {
+      montado.current = false;
       sub.remove();
       void subir();
     };
   }, [subir]);
 
   const cambiar = (t: string) => {
+    cambios.current = true;
     setTexto(t);
     textoActual.current = t;
     setEstado("pendiente");
@@ -277,8 +313,9 @@ function MisNotas({ predicaId }: { predicaId: string }) {
     pendiente: "Escribiendo…",
     guardando: "Guardando…",
     guardado: "Guardado",
-    "sin-conexion": "Sin conexión: quedó guardado en el teléfono y se sube cuando vuelva la señal.",
+    "sin-conexion": "Sincronización pendiente. Se reintentará automáticamente.",
   };
+  const indicador = sinSincronizar || guardar.isPaused ? "sin-conexion" : estado;
 
   return (
     <View className="mt-6">
@@ -292,27 +329,44 @@ function MisNotas({ predicaId }: { predicaId: string }) {
         <ActivityIndicator color={colors.primary} />
       ) : (
         <>
-          <TextInput
-            value={texto}
-            onChangeText={cambiar}
-            onBlur={() => void subir()}
-            multiline
-            maxLength={20000}
-            placeholder="Lo que te habló, versículos para volver a leer, cosas por las que orar…"
-            placeholderTextColor={colors.outline}
-            textAlignVertical="top"
-            style={{ fontFamily: fonts.sans, minHeight: 180 }}
-            className="rounded-xl border border-outline bg-surface p-3 text-base text-ink"
-          />
-          <View className="mt-1.5 flex-row items-center gap-1.5">
-            {estado === "guardado" && (
-              <Ionicons name="checkmark-circle" size={14} color={colors.onSurfaceVariant} />
+          <Animated.View style={{
+            minHeight: enFoco ? 264 : 180,
+            borderRadius: 18, borderWidth: 1,
+            borderColor: enFoco ? colors.tertiary : colors.outline,
+            backgroundColor: colors.surfaceContainerLowest,
+            transitionProperty: ["minHeight", "borderColor"],
+            transitionDuration: reducido ? 0 : 210,
+          }}>
+            <TextInput
+              value={texto}
+              onChangeText={cambiar}
+              onFocus={() => setEnFoco(true)}
+              onBlur={() => { setEnFoco(false); void subir(); }}
+              accessibilityLabel="Mis notas personales"
+              multiline
+              maxLength={20000}
+              placeholder="Lo que te habló, versículos para volver a leer, cosas por las que orar…"
+              placeholderTextColor={colors.outline}
+              textAlignVertical="top"
+              style={{ fontFamily: fonts.sans, flexGrow: 1, lineHeight: 24 }}
+              className="p-3 text-base text-ink"
+            />
+          </Animated.View>
+          <Animated.View key={indicador} entering={FadeIn.duration(140)}
+            accessibilityLiveRegion="polite"
+            style={{ marginTop: 8, minHeight: 22, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {indicador === "pendiente" && <Ionicons name="pencil-outline" size={14} color={colors.outline} />}
+            {indicador === "guardando" && <ActivityIndicator size="small" color={colors.tertiary} />}
+            {indicador === "guardado" && (
+              <Animated.View entering={ZoomIn.duration(170)}>
+                <Ionicons name="checkmark-circle" size={16} color={colors.tertiary} />
+              </Animated.View>
             )}
-            {estado === "sin-conexion" && (
-              <Ionicons name="cloud-offline-outline" size={14} color={colors.onSurfaceVariant} />
+            {indicador === "sin-conexion" && (
+              <Ionicons name="cloud-offline-outline" size={16} color={colors.tertiary} />
             )}
-            <Muted className="flex-1 text-xs">{leyenda[estado]}</Muted>
-          </View>
+            <Muted className="flex-1 text-xs">{leyenda[indicador]}</Muted>
+          </Animated.View>
         </>
       )}
     </View>

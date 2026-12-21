@@ -1,3 +1,5 @@
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Alert, Image, View } from "react-native";
@@ -24,6 +26,7 @@ export default function AdminEventos() {
         style: "destructive",
         onPress: () =>
           del.mutate(id, {
+            onSuccess: () => confirmarGuardado("Evento eliminado"),
             onError: (e: any) => Alert.alert("Error", e.message ?? "No se pudo eliminar el evento."),
           }),
       },
@@ -39,44 +42,46 @@ export default function AdminEventos() {
         {eventos.map((e) => {
           const vigente = new Date(e.fecha_fin) >= new Date();
           return (
-            <Card key={e.id}>
-              <View className="mb-2 flex-row items-center justify-between gap-2">
-                <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} className="flex-1" />
-                {!e.ministerio && e.tipo !== "general" ? <Chip tone="navy">{e.tipo}</Chip> : null}
-                {!vigente && <Chip tone="neutral">finalizado</Chip>}
-              </View>
-              <View className="flex-row gap-3">
-                {e.adjunto_url && e.adjunto_tipo === "imagen" ? (
-                  <Image source={{ uri: e.adjunto_url }} style={{ width: 56, height: 56, borderRadius: 8 }} />
-                ) : e.adjunto_url ? (
-                  <View className="h-14 w-14 items-center justify-center rounded-lg bg-surface-mid">
-                    <Ionicons name="document-text-outline" size={22} color={colors.primaryContainer} />
-                  </View>
-                ) : null}
-                <View className="flex-1">
-                  <Title numberOfLines={2} className="text-base">{e.titulo}</Title>
-                  <Muted className="mt-1 capitalize">
-                    {mismoDia(e.fecha_inicio, e.fecha_fin)
-                      ? formatFechaLarga(e.fecha_inicio)
-                      : formatRangoFechas(e.fecha_inicio, e.fecha_fin)}
-                  </Muted>
+            <Animated.View key={e.id} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(180)}>
+              <Card>
+                <View className="mb-2 flex-row items-center justify-between gap-2">
+                  <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} className="flex-1" />
+                  {!e.ministerio && e.tipo !== "general" ? <Chip tone="navy">{e.tipo}</Chip> : null}
+                  {!vigente && <Chip tone="neutral">finalizado</Chip>}
                 </View>
-              </View>
-              {e.descripcion ? (
-                <Body className="mt-2" numberOfLines={2}>
-                  {aTextoPlano(e.descripcion)}
-                </Body>
-              ) : null}
-              <View className="mt-3 flex-row gap-2">
-                <Button
-                  title="Editar"
-                  variant="outline"
-                  size="sm"
-                  onPress={() => router.push({ pathname: "/actividad/editar", params: { id: e.id } })}
-                />
-                <Button title="Eliminar" variant="danger" size="sm" onPress={() => eliminar(e.id)} />
-              </View>
-            </Card>
+                <View className="flex-row gap-3">
+                  {e.adjunto_url && e.adjunto_tipo === "imagen" ? (
+                    <Image source={{ uri: e.adjunto_url }} style={{ width: 56, height: 56, borderRadius: 8 }} />
+                  ) : e.adjunto_url ? (
+                    <View className="h-14 w-14 items-center justify-center rounded-lg bg-surface-mid">
+                      <Ionicons name="document-text-outline" size={22} color={colors.primaryContainer} />
+                    </View>
+                  ) : null}
+                  <View className="flex-1">
+                    <Title numberOfLines={2} className="text-base">{e.titulo}</Title>
+                    <Muted className="mt-1 capitalize">
+                      {mismoDia(e.fecha_inicio, e.fecha_fin)
+                        ? formatFechaLarga(e.fecha_inicio)
+                        : formatRangoFechas(e.fecha_inicio, e.fecha_fin)}
+                    </Muted>
+                  </View>
+                </View>
+                {e.descripcion ? (
+                  <Body className="mt-2" numberOfLines={2}>
+                    {aTextoPlano(e.descripcion)}
+                  </Body>
+                ) : null}
+                <View className="mt-3 flex-row gap-2">
+                  <Button
+                    title="Editar"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => router.push({ pathname: "/actividad/editar", params: { id: e.id } })}
+                  />
+                  <Button title="Eliminar" disabled={del.isPending} loading={del.isPending && del.variables === e.id} variant="danger" size="sm" onPress={() => eliminar(e.id)} />
+                </View>
+              </Card>
+            </Animated.View>
           );
         })}
       </View>

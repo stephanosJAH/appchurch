@@ -1,9 +1,12 @@
+import { useBarraDetalle } from "../../components/BarraCompacta";
+import { useImagenDestino } from "../../components/Transiciones";
+import { ScrollPortada } from "../../components/ScrollPortada";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { RichTextView } from "../../components/RichTextView";
 import { EtiquetaMinisterio } from "../../components/SelectorAlcance";
@@ -46,6 +49,10 @@ export default function ActividadSemanalDetalle() {
   const { soyLider } = useSoyLiderDe(actividad?.ministerio_id ?? undefined);
   const puedeEditar = isAdmin || soyLider;
 
+  const imagen = actividad?.adjunto_tipo === "imagen" && actividad.adjunto_url !== imagenFallida
+    ? actividad.adjunto_url : null;
+  const barra = useBarraDetalle(actividad?.titulo ?? "", imagen ? 252 : 126, imagen ? 106 : 58);
+  const fotoDetalle = useImagenDestino(imagen, 20);
   if (isLoading) {
     return (
       <Screen className="items-center justify-center">
@@ -66,8 +73,6 @@ export default function ActividadSemanalDetalle() {
     actividad.hora_fin ? ` – ${formatHora(actividad.hora_fin)}` : ""
   }`;
 
-  const imagen = actividad.adjunto_tipo === "imagen" && actividad.adjunto_url !== imagenFallida
-    ? actividad.adjunto_url : null;
   const dias = formatDiasSemana(actividad.dias_semana);
   const frecuencia = actividad.dias_semana.length === 1
     ? "Todos los " + dias.toLowerCase().replace(/o$/, "os")
@@ -79,7 +84,7 @@ export default function ActividadSemanalDetalle() {
       <Stack.Screen options={{
         headerTransparent: true,
         headerStyle: { backgroundColor: "transparent" },
-        headerTitle: "",
+        ...barra.opciones,
         headerShadowVisible: false,
         headerBackVisible: false,
         headerLeft: () => (
@@ -106,18 +111,10 @@ export default function ActividadSemanalDetalle() {
         ) : undefined,
       }} />
       {enFoco && <StatusBar style="light" />}
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never">
-        {imagen ? (
-          <View style={{ height: alto, backgroundColor: colors.primary }}>
-            <Image source={{ uri: imagen }} blurRadius={16} resizeMode="cover"
-              style={StyleSheet.absoluteFill} accessible={false} />
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(4,22,46,0.38)" }]} />
-          </View>
-        ) : (
-          <FondoEncabezado velo={false}>
-            <View style={{ height: alto }} />
-          </FondoEncabezado>
-        )}
+      <ScrollPortada desplazamiento={barra.y} style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never">
+        <FondoEncabezado velo={false} imagen={imagen ?? undefined}>
+          <View style={{ height: alto }} />
+        </FondoEncabezado>
         <View className="px-5" style={{ marginTop: imagen ? -84 : -28, paddingBottom: insets.bottom + 32 }}>
           <View pointerEvents="none" className="absolute inset-x-0 bottom-0 rounded-t-[28px] bg-cream"
             style={{ top: imagen ? 56 : 0 }} />
@@ -128,7 +125,7 @@ export default function ActividadSemanalDetalle() {
               onPress={() => abrirAdjunto(imagen)}
               className="self-start rounded-3xl bg-white p-1 active:opacity-80"
             >
-              <Image source={{ uri: imagen }} resizeMode="contain"
+              <Image ref={fotoDetalle} source={{ uri: imagen }} resizeMode="contain"
                 onError={() => setImagenFallida(imagen)}
                 style={{ width: 112, height: 112, borderRadius: 20 }} />
             </Pressable>
@@ -184,7 +181,7 @@ export default function ActividadSemanalDetalle() {
             </Card>
           ) : null}
         </View>
-      </ScrollView>
+      </ScrollPortada>
     </Screen>
   );
 }

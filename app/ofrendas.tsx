@@ -1,8 +1,9 @@
+import { Cifra } from "../components/Cifra";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
-import { Body, Card, Display, Label, Muted, Screen, Title } from "../components/ui";
+import { Body, Card, Label, Muted, Screen, Title } from "../components/ui";
 import { formatFechaCorta, formatMoneda, toISODate } from "../lib/date";
 import { useOfrendasMinisterio } from "../lib/queries/ministerios";
 import { useOfrendas } from "../lib/queries/reuniones";
@@ -116,7 +117,7 @@ export default function Ofrendas() {
         {/* Total general */}
         <Card className="mb-5 bg-navy">
           <Label>Total ofrendas · últimos {MESES_ATRAS} meses</Label>
-          <Display className="mt-1">{formatMoneda(totalGeneral)}</Display>
+          <View className="mt-1"><Cifra formato="moneda" valor={(esMinisterio ? min : disc).isSuccess ? totalGeneral : null} /></View>
           <Muted className="mt-1">
             {filas.length} reuniones · {meses.length} {meses.length === 1 ? "mes" : "meses"}
           </Muted>

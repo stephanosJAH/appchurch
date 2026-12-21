@@ -1,9 +1,11 @@
+import { useMiniatura } from "../../components/Transiciones";
+import { ScrollPortada } from "../../components/ScrollPortada";
 import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useRouter } from "expo-router";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { TITULO_GRUPOS } from "../../components/BarraNavegacion";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { useReuniones } from "../../lib/queries/reuniones";
@@ -134,9 +136,10 @@ function GrupoCard({ g, onPress }: { g: GrupoItem; onPress: () => void }) {
 }
 
 function MinisterioFila({ m, onPress }: { m: MiMinisterio; onPress: () => void }) {
+  const foto = useMiniatura(m.imagen_url, 10, onPress);
   return (
-    <Pulsable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3.5 active:opacity-70">
-      <FotoMinisterio nombre={m.nombre} imagenUrl={m.imagen_url} size={44} />
+    <Pulsable accessibilityRole="button" onPress={foto.navegar} className="flex-row items-center gap-3 py-3.5 active:opacity-70">
+      <FotoMinisterio imagenRef={foto.ref} nombre={m.nombre} imagenUrl={m.imagen_url} size={44} />
       <View className="flex-1">
         <Title>{m.nombre}</Title>
         <View className="mt-1 flex-row flex-wrap items-center gap-2">
@@ -243,7 +246,8 @@ export default function MiGrupoTab() {
           <ActivityIndicator color={colors.primary} />
         </View>
       ) : (
-        <ScrollView
+        <ScrollPortada
+          barra={portada ? { titulo: TITULO_GRUPOS, fin: 58 } : undefined}
           contentContainerStyle={{ paddingTop: portada ? 0 : 16, paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
         >
@@ -299,7 +303,7 @@ export default function MiGrupoTab() {
               )}
             </>
           )}
-        </ScrollView>
+        </ScrollPortada>
       )}
     </Screen>
   );

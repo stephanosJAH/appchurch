@@ -1,10 +1,12 @@
+import { useMiniatura } from "../../components/Transiciones";
+import { ScrollPortada } from "../../components/ScrollPortada";
 import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import { useIsFocused, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { ActividadesHoy, actividadesDeHoy } from "../../components/ActividadesHoy";
 import { AnunciosFeed } from "../../components/AnunciosFeed";
@@ -65,9 +67,10 @@ function FilaGrupo({ titulo, detalle, imagen, pausa, onPress }: {
   pausa?: boolean;
   onPress: () => void;
 }) {
+  const foto = useMiniatura(imagen, 10, onPress);
   return (
-    <Pulsable accessibilityRole="button" onPress={onPress} className="flex-row items-center gap-3 py-3 active:opacity-70">
-      <FotoMinisterio nombre={titulo} imagenUrl={imagen ?? null} size={42} />
+    <Pulsable accessibilityRole="button" onPress={foto.navegar} className="flex-row items-center gap-3 py-3 active:opacity-70">
+      <FotoMinisterio imagenRef={foto.ref} nombre={titulo} imagenUrl={imagen ?? null} size={42} />
       <View className="flex-1">
         <Title numberOfLines={2}>{titulo}</Title>
         {detalle ? (
@@ -242,8 +245,8 @@ export default function Dashboard() {
 
       <Paneles index={tab === "inicio" ? 0 : 1} onIndexChange={onIndexChange} carruseles={carruseles}>
         {/* Panel "Inicio": feed */}
-        <ScrollView
-          className="flex-1"
+        <ScrollPortada
+          style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -375,7 +378,7 @@ export default function Dashboard() {
               )}
             </View>*/}
           </View>
-        </ScrollView>
+        </ScrollPortada>
 
         {/* Panel "Nosotros": directorio */}
         <DirectorioList sobreAzul />

@@ -1,3 +1,4 @@
+import { useMiniatura } from "./Transiciones";
 import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
@@ -47,7 +48,7 @@ export function ReunionDestacada({ reunion }: { reunion: Predica }) {
   const miniatura = reunion.video_id ? miniaturaDe(reunion.video_id) : null;
   const mostrarVideo = miniatura && miniatura !== fallida;
   const detalle = [reunion.predicador, formatFechaCorta(reunion.fecha)].filter(Boolean).join(" · ");
-  const abrir = () => router.push({ pathname: "/predica/[id]", params: { id: reunion.id } });
+  const { ref, navegar: abrir } = useMiniatura(mostrarVideo ? miniatura : null, 10, () => router.push({ pathname: "/predica/[id]", params: { id: reunion.id } }));
 
   return (
     <Pulsable accessibilityRole="button" onPress={abrir} style={[cardShadow, { marginTop: -48, zIndex: 1 }]}
@@ -69,7 +70,7 @@ export function ReunionDestacada({ reunion }: { reunion: Predica }) {
         </View>
         {reunion.video_id ? (
           <View style={{ width: "50%", aspectRatio: 16 / 9, borderRadius: 10, overflow: "hidden", backgroundColor: colors.primary }}>
-            <Image
+            <Image ref={ref}
               source={mostrarVideo
                 ? { uri: miniatura }
                 : require("../assets/images-2/fondo-logo-1080.jpg")}

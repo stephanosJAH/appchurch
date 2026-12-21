@@ -22,6 +22,7 @@ import {
   ViewStyle,
 } from "react-native";
 import Animated, {
+  FadeIn, FadeOut, useReducedMotion,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -236,6 +237,8 @@ export function Button({
   icon,
   ...props
 }: ButtonProps) {
+  const [huboCarga, setHuboCarga] = useState(!!loading);
+  useEffect(() => { if (loading) setHuboCarga(true); }, [loading]);
   const bg: Record<NonNullable<ButtonProps["variant"]>, string> = {
     primary: "bg-navy",
     outline: "bg-transparent border border-navy",
@@ -272,6 +275,8 @@ export function Button({
       }`}
       {...props}
     >
+      <Animated.View key={loading ? "espera" : "accion"} entering={loading || huboCarga ? FadeIn.duration(130) : undefined}
+        style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
       {loading ? (
         <ActivityIndicator color={fgColor} />
       ) : (
@@ -289,6 +294,7 @@ export function Button({
           ) : null}
         </>
       )}
+      </Animated.View>
     </Pulsable>
   );
 }
@@ -314,15 +320,19 @@ type FieldProps = TextInputProps & {
 
 export function Field({ label, error, icon, rightIcon, onRightIconPress, className, style, ...props }: FieldProps) {
   const [focused, setFocused] = useState(false);
-  const borderClass = error ? "border-danger" : focused ? "border-gold" : "border-black/10";
+  const reducido = useReducedMotion();
   return (
     <View className="mb-4">
       {label ? <Label className="mb-1.5">{label}</Label> : null}
-      <View className={`flex-row items-center rounded-lg border bg-surface ${borderClass}`}>
+      <Animated.View style={{ borderRadius: 16, borderWidth: 1,
+        borderColor: error ? colors.error : focused ? colors.tertiary : "rgba(0,0,0,0.1)",
+        transitionProperty: "borderColor", transitionDuration: reducido ? 0 : 160 }}>
+      <View className="flex-row items-center rounded-lg bg-surface">
         {icon ? (
           <Ionicons name={icon} size={18} color={colors.outline} style={{ marginLeft: 14 }} />
         ) : null}
         <TextInput
+          {...props}
           placeholderTextColor={colors.outline}
           onFocus={(e) => {
             setFocused(true);
@@ -334,7 +344,6 @@ export function Field({ label, error, icon, rightIcon, onRightIconPress, classNa
           }}
           style={[{ fontFamily: fonts.sans }, style]}
           className={`flex-1 px-4 py-3.5 text-base text-ink ${icon ? "pl-2.5" : ""} ${rightIcon ? "pr-2.5" : ""} ${className ?? ""}`}
-          {...props}
         />
         {rightIcon ? (
           <Pressable onPress={onRightIconPress} hitSlop={8} className="active:opacity-60" style={{ paddingHorizontal: 14 }}>
@@ -342,7 +351,12 @@ export function Field({ label, error, icon, rightIcon, onRightIconPress, classNa
           </Pressable>
         ) : null}
       </View>
-      {error ? <Muted className="mt-1 text-danger">{error}</Muted> : null}
+      </Animated.View>
+      {error ? (
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} accessibilityLiveRegion="polite">
+          <Muted className="mt-1 text-danger">{error}</Muted>
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

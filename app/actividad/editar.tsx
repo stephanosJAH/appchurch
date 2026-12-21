@@ -1,3 +1,6 @@
+import { SeccionDesplegable } from "../../components/SeccionDesplegable";
+import { normalizarHora } from "../../lib/date";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -115,24 +118,18 @@ export default function EditarEvento() {
     setAdjuntoTipo(null);
   };
 
+  const [validar, setValidar] = useState(false);
+  const hi = normalizarHora(horaInicio);
+  const hf = normalizarHora(horaFin);
+  const finFecha = variosDias ? fechaFin : fecha;
+  const faltaFecha = !/^\d{4}-\d{2}-\d{2}$/.test(fecha);
+  const errorFin = !/^\d{4}-\d{2}-\d{2}$/.test(finFecha)
+    ? "Elegí la fecha de fin."
+    : finFecha < fecha ? "La fecha de fin debe ser igual o posterior al inicio." : undefined;
+
   const guardar = async () => {
-    if (!titulo.trim()) {
-      Alert.alert("Falta el título", "Ingresá un título.");
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-      Alert.alert("Falta la fecha", "Elegí qué día es el evento.");
-      return;
-    }
-    const finFecha = variosDias ? fechaFin : fecha;
-    if (variosDias && !/^\d{4}-\d{2}-\d{2}$/.test(finFecha)) {
-      Alert.alert("Fecha de fin inválida", "Elegí en qué día termina el evento.");
-      return;
-    }
-    if (finFecha < fecha) {
-      Alert.alert("Fecha de fin inválida", "El fin no puede ser antes del inicio.");
-      return;
-    }
+    setValidar(true);
+    if (!titulo.trim() || faltaFecha || errorFin || !hi || !hf) return;
     try {
       let url = adjuntoUrl;
       let tAdj = adjuntoTipo;
@@ -159,12 +156,13 @@ export default function EditarEvento() {
         descripcion: estaVacio(descripcion) ? null : descripcion.trim(),
         tipo,
         discipulado_id: null,
-        fecha_inicio: toISO(fecha, horaInicio),
-        fecha_fin: toISO(finFecha, horaFin),
+        fecha_inicio: toISO(fecha, hi),
+        fecha_fin: toISO(finFecha, hf),
         ubicacion: ubicacion.trim() || null,
         adjunto_url: url,
         adjunto_tipo: tAdj,
       });
+      confirmarGuardado("Cambios guardados");
       router.back();
     } catch (e: any) {
       setSubiendo(false);
@@ -181,7 +179,7 @@ export default function EditarEvento() {
         style: "destructive",
         onPress: () =>
           del.mutate(editId, {
-            onSuccess: () => router.back(),
+            onSuccess: () => { confirmarGuardado("Evento eliminado"); router.back(); },
             onError: (e: any) => Alert.alert("Error", e.message ?? "No se pudo eliminar el evento."),
           }),
       },
@@ -242,7 +240,7 @@ export default function EditarEvento() {
           }
         />
 
-        <Field label="Título" value={titulo} onChangeText={setTitulo} />
+        <Field label="Título" value={titulo} error={validar && !titulo.trim() ? "Ingresá un título." : undefined} onChangeText={setTitulo} />
         <RichTextEditor
           label="Descripción"
           valor={descripcion}
@@ -273,6 +271,7 @@ export default function EditarEvento() {
           <Body className={fecha ? "text-ink capitalize" : "text-outline"}>{fechaLabel(fecha)}</Body>
           <Ionicons name="calendar-outline" size={18} color={colors.outline} />
         </Pressable>
+        {validar && faltaFecha && <Muted className="mb-2 text-danger">Elegí una fecha.</Muted>}
         {showPicker && (
           <DateTimePicker
             value={fechaToDate(fecha)}
@@ -307,8 +306,7 @@ export default function EditarEvento() {
           <Body className="text-ink">Termina otro día (ej. campamento)</Body>
         </Pressable>
 
-        {variosDias && (
-          <>
+        <SeccionDesplegable abierta={variosDias}>
             <Label className="mb-1.5">Fecha de fin</Label>
             <Pressable
               onPress={() => setShowPickerFin(true)}
@@ -329,14 +327,14 @@ export default function EditarEvento() {
                 }}
               />
             )}
-          </>
-        )}
+            {validar && errorFin && <Muted className="mb-2 text-danger">{errorFin}</Muted>}
+        </SeccionDesplegable>
         <View className="flex-row gap-3">
           <View className="flex-1">
-            <Field label="Hora inicio" value={horaInicio} onChangeText={setHoraInicio} placeholder="19:00" autoCapitalize="none" />
+            <Field label="Hora inicio" value={horaInicio} error={validar && !hi ? "Usá una hora válida como 19:00." : undefined} onChangeText={setHoraInicio} placeholder="19:00" autoCapitalize="none" />
           </View>
           <View className="flex-1">
-            <Field label="Hora fin" value={horaFin} onChangeText={setHoraFin} placeholder="21:00" autoCapitalize="none" />
+            <Field label="Hora fin" value={horaFin} error={validar && !hf ? "Usá una hora válida como 21:00." : undefined} onChangeText={setHoraFin} placeholder="21:00" autoCapitalize="none" />
           </View>
         </View>
         <Field label="Ubicación" value={ubicacion} onChangeText={setUbicacion} />

@@ -1,8 +1,10 @@
+import { useBarraDetalle } from "../../components/BarraCompacta";
+import { ScrollPortada } from "../../components/ScrollPortada";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { PropsWithChildren, useMemo } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Dato } from "../../components/Dato";
 import { FechaBloque } from "../../components/FechaBloque";
@@ -194,8 +196,8 @@ export default function DiscipuladoResumen() {
   const { data: discipulado, isPending } = useDiscipulado(discipuladoId);
   // Puede gestionar el grupo el admin o el discipulador a cargo del mismo.
   const canManage = isAdmin || (!!profile && profile.id === discipulado?.discipulador_id);
-  const { data: participaciones = [] } = useParticipaciones(discipuladoId);
-  const { data: reuniones = [], isPending: cargandoReuniones } =
+  const { data: participaciones = [], isSuccess: hayParticipaciones } = useParticipaciones(discipuladoId);
+  const { data: reuniones = [], isPending: cargandoReuniones, isSuccess: hayReuniones } =
     useReunionesConAsistencia(discipuladoId);
 
   const avisos = useMemo(
@@ -217,12 +219,14 @@ export default function DiscipuladoResumen() {
   // pasa a clara solo mientras esta pantalla está al frente: montada fuera de
   // foco le ganaría a la del layout raíz también en las pantallas que se abren
   // encima, que tienen encabezado blanco.
+  const barra = useBarraDetalle(discipulado?.nombre ?? discipulado?.descripcion_etaria ?? "Discipulado", 64, undefined, "Discipulado");
   const encabezado = (
     <>
       <Stack.Screen
         options={{
           headerStyle: { backgroundColor: acuarela.medianoche },
           headerTintColor: colors.onPrimary,
+          ...barra.opciones,
           headerTitleStyle: { color: colors.onPrimary, fontFamily: fonts.sansBold, fontSize: 16 },
           headerRight: canManage
             ? () => (
@@ -301,7 +305,7 @@ export default function DiscipuladoResumen() {
   return (
     <Screen>
       {encabezado}
-      <ScrollView
+      <ScrollPortada desplazamiento={barra.y}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
       >
@@ -392,15 +396,16 @@ export default function DiscipuladoResumen() {
 
         <View className="flex-row gap-2.5 px-4" style={{ marginTop: -52 }}>
           <Dato
-            valor={String(participaciones.length)}
+            valor={hayParticipaciones ? participaciones.length : null}
             titulo={participaciones.length === 1 ? "Discípulo" : "Discípulos"}
             detalle="activos"
           />
           <Dato
-            valor={cargandoReuniones || datos.asistencia == null ? "—" : `${datos.asistencia}%`}
+            valor={hayReuniones ? datos.asistencia : null}
+            formato="porcentaje"
             titulo="Asistencia"
             detalle={
-              datos.reunionesDelPromedio === 0
+              !hayReuniones ? "" : datos.reunionesDelPromedio === 0
                 ? "sin reuniones"
                 : datos.reunionesDelPromedio === 1
                   ? "última reunión"
@@ -408,7 +413,8 @@ export default function DiscipuladoResumen() {
             }
           />
           <Dato
-            valor={cargandoReuniones ? "—" : formatMoneda(datos.ofrendaMes)}
+            valor={hayReuniones ? datos.ofrendaMes : null}
+            formato="moneda"
             titulo="Ofrenda"
             detalle={nombreMes}
           />
@@ -527,7 +533,7 @@ export default function DiscipuladoResumen() {
             )}
           </Seccion>
         </View>
-      </ScrollView>
+      </ScrollPortada>
     </Screen>
   );
 }

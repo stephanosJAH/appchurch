@@ -1,3 +1,4 @@
+import { confirmarGuardado } from "../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
@@ -154,11 +155,10 @@ export default function MisDatos() {
 
   const edad = calcularEdad(nacimiento);
 
+  const [validarNombre, setValidarNombre] = useState(false);
   const onGuardar = async () => {
-    if (!nombre.trim()) {
-      Alert.alert("Falta el nombre", "Ingresá al menos el nombre.");
-      return;
-    }
+    setValidarNombre(true);
+    if (!nombre.trim()) return;
     try {
       await guardar.mutateAsync({
         nombre: nombre.trim(),
@@ -169,9 +169,8 @@ export default function MisDatos() {
         email: email.trim() || null,
         mostrar_contacto: mostrarContacto,
       });
-      Alert.alert("Listo", "Tus datos se actualizaron.", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
+      confirmarGuardado("Datos actualizados");
+      router.back();
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "No se pudieron guardar los cambios.");
     }
@@ -188,7 +187,7 @@ export default function MisDatos() {
   return (
     <KeyboardScrollView>
       <Card>
-        <Field label="Nombre" value={nombre} onChangeText={setNombre} autoCapitalize="words" />
+        <Field label="Nombre" value={nombre} error={validarNombre && !nombre.trim() ? "Ingresá el nombre." : undefined} onChangeText={setNombre} autoCapitalize="words" />
         <Field
           label="Apellido"
           value={apellido}

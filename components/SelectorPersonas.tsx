@@ -1,3 +1,5 @@
+import { MarcaAsistencia } from "./MarcaAsistencia";
+import { pulsoSeleccion } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { ReactNode } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -167,13 +169,7 @@ export function ListaPersonas({ personas, vacio, marcado, onAlternar, onQuitar }
         const sel = marcado?.(p.id) ?? true;
         const contenido = (
           <>
-            {conCheck && (
-              <Ionicons
-                name={sel ? "checkbox" : "square-outline"}
-                size={22}
-                color={sel ? colors.primary : colors.onSurfaceVariant}
-              />
-            )}
+            {conCheck && <MarcaAsistencia presente={sel} nombre={p.nombre} />}
             <View className="flex-1">
               <Body className={sel ? "" : "text-ink-muted"}>{p.nombre}</Body>
               {p.detalle ? <Muted>{p.detalle}</Muted> : null}
@@ -187,7 +183,10 @@ export function ListaPersonas({ personas, vacio, marcado, onAlternar, onQuitar }
           >
             {onAlternar ? (
               <Pressable
-                onPress={() => onAlternar(p.id)}
+                onPress={() => {
+                  if (!sel) pulsoSeleccion();
+                  onAlternar(p.id);
+                }}
                 hitSlop={6}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: sel }}

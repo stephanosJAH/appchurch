@@ -1,3 +1,4 @@
+import { useImagenDestino } from "../../components/Transiciones";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, Image, Pressable, ScrollView, View } from "react-native";
@@ -41,6 +42,7 @@ export default function ActividadDetalle() {
   const { soyLider } = useSoyLiderDe(evento?.ministerio_id ?? undefined);
   const puedeEditar = isAdmin || soyLider;
 
+  const fotoDetalle = useImagenDestino(evento?.adjunto_url, 16);
   if (isLoading) {
     return (
       <Screen className="items-center justify-center">
@@ -83,7 +85,7 @@ export default function ActividadDetalle() {
         {/* Flyer / imagen */}
         {evento.adjunto_url && evento.adjunto_tipo === "imagen" ? (
           <Image
-            source={{ uri: evento.adjunto_url }}
+            ref={fotoDetalle} source={{ uri: evento.adjunto_url }}
             resizeMode="contain"
             style={{ width: "100%", height: 380, borderRadius: 16, backgroundColor: "#04162e0d" }}
             className="mb-4"

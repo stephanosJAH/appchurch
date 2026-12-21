@@ -1,5 +1,7 @@
 import { PropsWithChildren } from "react";
-import { ImageBackground, ImageSourcePropType, View } from "react-native";
+import { ImageSourcePropType, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { useArrastrePortada } from "./ScrollPortada";
 import { acuarela } from "../lib/theme";
 
 // Recorte derecho de images-2/FONDO.jpg a 900x760: el original es 16:9 y con
@@ -20,14 +22,21 @@ const FONDO: ImageSourcePropType = require("../assets/images-2/fondo-discipulado
 // que hace legibles la barra de estado y los botones flotantes.
 export function FondoEncabezado({
   velo = true,
+  imagen,
   children,
-}: PropsWithChildren<{ velo?: boolean }>) {
+}: PropsWithChildren<{ velo?: boolean; imagen?: string }>) {
+  const { estilo, eventos } = useArrastrePortada();
   return (
-    <ImageBackground
-      source={FONDO}
-      resizeMode="cover"
-      style={{ backgroundColor: acuarela.medianoche }}
-    >
+    <View {...eventos} style={{ backgroundColor: acuarela.medianoche }}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
+        <Animated.Image
+          accessible={false}
+          source={imagen ? { uri: imagen } : FONDO}
+          blurRadius={imagen ? 16 : 0}
+          resizeMode="cover"
+          style={[{ width: "100%", height: "100%" }, estilo]}
+        />
+      </View>
       <View
         pointerEvents="none"
         style={{
@@ -36,11 +45,11 @@ export function FondoEncabezado({
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: velo ? acuarela.velo : undefined,
-          experimental_backgroundImage: `linear-gradient(to bottom, ${acuarela.medianoche} 0%, rgba(32,47,86,0) 35%)`,
+          backgroundColor: imagen ? "rgba(4,22,46,0.38)" : velo ? acuarela.velo : undefined,
+          experimental_backgroundImage: imagen ? undefined : `linear-gradient(to bottom, ${acuarela.medianoche} 0%, rgba(32,47,86,0) 35%)`,
         }}
       />
       {children}
-    </ImageBackground>
+    </View>
   );
 }

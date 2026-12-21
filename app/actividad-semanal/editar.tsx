@@ -1,3 +1,6 @@
+import { SeccionDesplegable } from "../../components/SeccionDesplegable";
+import { normalizarHora } from "../../lib/date";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -31,15 +34,6 @@ const DIAS_ORDEN: { idx: number; label: string }[] = [
   { idx: 6, label: "Sáb" },
   { idx: 0, label: "Dom" },
 ];
-
-function normalizarHora(raw: string): string | null {
-  const m = raw.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, "0")}:${m[2]}`;
-}
 
 export default function EditarActividad() {
   const router = useRouter();
@@ -114,25 +108,13 @@ export default function EditarActividad() {
     setAdjuntoTipo(null);
   };
 
+  const [validar, setValidar] = useState(false);
+  const hi = normalizarHora(horaInicio);
+  const hf = normalizarHora(horaFin);
+
   const guardar = async () => {
-    if (!titulo.trim()) {
-      Alert.alert("Falta el título", "Ingresá un título.");
-      return;
-    }
-    if (dias.length === 0) {
-      Alert.alert("Faltan días", "Elegí al menos un día de la semana.");
-      return;
-    }
-    const hi = normalizarHora(horaInicio);
-    if (!hi) {
-      Alert.alert("Hora inválida", "Usá el formato HH:MM (ej. 20:00).");
-      return;
-    }
-    const hf = horaFin.trim() ? normalizarHora(horaFin) : null;
-    if (horaFin.trim() && !hf) {
-      Alert.alert("Hora inválida", "La hora de fin debe ser HH:MM (ej. 21:30).");
-      return;
-    }
+    setValidar(true);
+    if (!titulo.trim() || !dias.length || !hi || (horaFin.trim() && !hf)) return;
     try {
       let url = adjuntoUrl;
       let tAdj = adjuntoTipo;
@@ -167,6 +149,7 @@ export default function EditarActividad() {
         adjunto_url: url,
         adjunto_tipo: tAdj,
       });
+      confirmarGuardado("Cambios guardados");
       router.back();
     } catch (e: any) {
       setSubiendo(false);
@@ -183,7 +166,7 @@ export default function EditarActividad() {
         style: "destructive",
         onPress: () =>
           del.mutate(editId, {
-            onSuccess: () => router.back(),
+            onSuccess: () => { confirmarGuardado("Actividad eliminada"); router.back(); },
             onError: (e: any) => Alert.alert("Error", e.message ?? "No se pudo eliminar la actividad."),
           }),
       },
@@ -244,7 +227,7 @@ export default function EditarActividad() {
           }
         />
 
-        <Field label="Título" value={titulo} onChangeText={setTitulo} />
+        <Field label="Título" value={titulo} error={validar && !titulo.trim() ? "Ingresá un título." : undefined} onChangeText={setTitulo} />
         <RichTextEditor
           label="Descripción"
           valor={descripcion}
@@ -253,6 +236,7 @@ export default function EditarActividad() {
         />
 
         <Label className="mb-1.5">Días de la semana</Label>
+        {validar && !dias.length && <Muted className="mb-2 text-danger">Elegí al menos un día.</Muted>}
         <View className="mb-4 flex-row flex-wrap gap-2">
           {DIAS_ORDEN.map((d) => {
             const on = dias.includes(d.idx);
@@ -273,10 +257,10 @@ export default function EditarActividad() {
 
         <View className="flex-row gap-3">
           <View className="flex-1">
-            <Field label="Hora inicio" value={horaInicio} onChangeText={setHoraInicio} placeholder="20:00" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
+            <Field label="Hora inicio" value={horaInicio} error={validar && !hi ? "Usá una hora válida como 19:00." : undefined} onChangeText={setHoraInicio} placeholder="20:00" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
           </View>
           <View className="flex-1">
-            <Field label="Hora fin" value={horaFin} onChangeText={setHoraFin} placeholder="21:30" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
+            <Field label="Hora fin" value={horaFin} error={validar && horaFin.trim() && !hf ? "Usá una hora válida como 21:00." : undefined} onChangeText={setHoraFin} placeholder="21:30" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
           </View>
         </View>
 
@@ -289,9 +273,9 @@ export default function EditarActividad() {
           ))}
         </View>
 
-        {modalidad !== "presencial" ? (
+        <SeccionDesplegable abierta={modalidad !== "presencial"}>
           <Field label="Enlace virtual" value={enlaceVirtual} onChangeText={setEnlaceVirtual} placeholder="https://…" autoCapitalize="none" keyboardType="url" />
-        ) : null}
+        </SeccionDesplegable>
 
         <Field label="Ubicación" value={ubicacion} onChangeText={setUbicacion} />
 

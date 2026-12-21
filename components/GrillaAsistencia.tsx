@@ -1,3 +1,4 @@
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { ReactNode } from "react";
 import { Pressable, StyleProp, Text, View, ViewStyle } from "react-native";
@@ -179,10 +180,10 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
           .filter(Boolean)
           .join(", ");
         return (
-          <View
+          <Animated.View
             key={f.key}
-            className="flex-row items-center border-t border-black/5"
-            style={{ minHeight: 46 }}
+            exiting={FadeOut.duration(140)} layout={LinearTransition.duration(180)}
+            style={{ minHeight: 46, flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: "rgba(0,0,0,0.05)" }}
           >
             {onPress ? (
               <Pressable
@@ -209,7 +210,7 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
                 <Ionicons name="close-circle-outline" size={20} color={colors.onSurfaceVariant} />
               </Pressable>
             )}
-          </View>
+          </Animated.View>
         );
       })}
 

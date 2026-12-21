@@ -56,17 +56,21 @@ function ContenidoTab({ tab, activa }: { tab: Pestana; activa: boolean }) {
   const icono = useAnimatedStyle(() => ({
     transform: [{ scale: 1 + progreso.value * 0.08 }],
   }));
+  const contorno = useAnimatedStyle(() => ({ opacity: 1 - progreso.value }));
+  const relleno = useAnimatedStyle(() => ({ opacity: progreso.value }));
   const texto = useAnimatedStyle(() => ({
     color: interpolateColor(progreso.value, [0, 1], [colors.outline, colors.primary]),
   }));
   return (
     <>
-      <Animated.View style={icono}>
-        <Ionicons
-          name={activa ? tab.filled : tab.icon}
-          size={22}
-          color={activa ? colors.primary : colors.outline}
-        />
+      <Animated.View style={icono} pointerEvents="none"
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Animated.View style={contorno}>
+          <Ionicons name={tab.icon} size={22} color={colors.outline} />
+        </Animated.View>
+        <Animated.View style={[{ position: "absolute", inset: 0, alignItems: "center" }, relleno]}>
+          <Ionicons name={tab.filled} size={22} color={colors.primary} />
+        </Animated.View>
       </Animated.View>
       <Animated.Text numberOfLines={1} style={[{ fontFamily: fonts.sansMedium, fontSize: 11 }, texto]}>
         {tab.title}

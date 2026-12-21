@@ -1,3 +1,11 @@
+import Animated, {
+  Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion,
+  useSharedValue, withTiming, type SharedValue,
+} from "react-native-reanimated";
+import type { PropsWithChildren } from "react";
+import { useBarraDetalle } from "../../components/BarraCompacta";
+import { useImagenDestino } from "../../components/Transiciones";
+import { ScrollPortada } from "../../components/ScrollPortada";
 import { Indicador, pulsoSeleccion, useIndicador } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -8,7 +16,6 @@ import {
   Image,
   Linking,
   Pressable,
-  ScrollView,
   Text,
   useWindowDimensions,
   View,
@@ -181,8 +188,33 @@ const TAM_AVATAR_LIDER = 44;
 
 const soloDigitos = (tel: string) => tel.replace(/\D/g, "");
 
+function TarjetaCarrusel({ children, x, ancho, indice }: PropsWithChildren<{
+  x: SharedValue<number>; ancho: number; indice: number;
+}>) {
+  const reducido = useReducedMotion();
+  const anchoPantalla = useWindowDimensions().width;
+  const estilo = useAnimatedStyle(() => {
+    const distancia = reducido || anchoPantalla >= ancho * 2 + 50 ? 0 : Math.min(1, Math.abs(x.value / (ancho + 10) - indice));
+    return { opacity: 1 - distancia * 0.16, transform: [{ scale: 1 - distancia * 0.035 }] };
+  });
+  return <Animated.View style={[{ width: ancho }, estilo]}>{children}</Animated.View>;
+}
+
 function PilaDeLideres({ lideres }: { lideres: LiderMinisterio[] }) {
   const [abierta, setAbierta] = useState(false);
+  const alto = useSharedValue(0);
+  const progreso = useSharedValue(0);
+  const lista = useAnimatedStyle(() => ({
+    height: alto.value * progreso.value,
+    opacity: progreso.value,
+  }));
+  const flecha = useAnimatedStyle(() => ({
+    transform: [{ rotate: (180 * progreso.value) + "deg" }],
+  }));
+  const alternar = () => {
+    progreso.value = withTiming(abierta ? 0 : 1, { duration: 220 });
+    setAbierta(!abierta);
+  };
   // Si sobra uno solo, se muestra en vez de un «+1» que ocupa lo mismo.
   const visibles =
     lideres.length <= LIDERES_VISIBLES + 1 ? lideres : lideres.slice(0, LIDERES_VISIBLES);
@@ -192,7 +224,7 @@ function PilaDeLideres({ lideres }: { lideres: LiderMinisterio[] }) {
   return (
     <View>
       <Pressable
-        onPress={() => setAbierta((v) => !v)}
+        onPress={alternar}
         accessibilityRole="button"
         accessibilityState={{ expanded: abierta }}
         accessibilityLabel={`Líderes: ${nombres}`}
@@ -235,54 +267,56 @@ function PilaDeLideres({ lideres }: { lideres: LiderMinisterio[] }) {
             </Text>
           </View>
         )}
-        <Ionicons
-          name={abierta ? "chevron-up" : "chevron-down"}
-          size={18}
-          color={colors.outline}
-          style={{ marginLeft: 8 }}
-        />
+        <Animated.View style={[{ marginLeft: 8 }, flecha]}>
+          <Ionicons name="chevron-down" size={18} color={colors.outline} />
+        </Animated.View>
       </Pressable>
 
-      {abierta && (
-        <Card className="mt-3 overflow-hidden p-0" style={TARJETA}>
-          {lideres.map((l, i) => (
-            <View
-              key={l.profile_id}
-              className={`flex-row items-center gap-3 px-4 py-3 ${i === 0 ? "" : "border-t border-black/5"}`}
-            >
-              <Avatar name={l.nombre_completo} size={36} tone={i % 2 === 0 ? "gold" : "navy"} />
-              <View className="flex-1">
-                <Body className="text-ink" numberOfLines={1}>
-                  {l.nombre_completo ?? "Sin nombre"}
-                </Body>
-                <Muted>{l.telefono ?? "Sin teléfono publicado"}</Muted>
-              </View>
-              {l.telefono ? (
-                <View className="flex-row gap-2">
-                  <Pressable
-                    onPress={() =>
-                      Linking.openURL(`https://wa.me/${soloDigitos(l.telefono!)}`).catch(() => {})
-                    }
-                    hitSlop={6}
-                    accessibilityLabel={`WhatsApp a ${l.nombre_completo ?? "líder"}`}
-                    className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
-                  >
-                    <Ionicons name="logo-whatsapp" size={19} color={colors.primary} />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => Linking.openURL(`tel:${l.telefono}`).catch(() => {})}
-                    hitSlop={6}
-                    accessibilityLabel={`Llamar a ${l.nombre_completo ?? "líder"}`}
-                    className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
-                  >
-                    <Ionicons name="call-outline" size={18} color={colors.primary} />
-                  </Pressable>
+      <Animated.View style={[{ overflow: "hidden" }, lista]}
+        pointerEvents={abierta ? "auto" : "none"} accessibilityElementsHidden={!abierta}
+        importantForAccessibility={abierta ? "auto" : "no-hide-descendants"}>
+        <View style={{ position: "absolute", left: 0, right: 0, top: 0, paddingBottom: 3 }}
+          onLayout={e => { alto.value = e.nativeEvent.layout.height; }}>
+          <Card className="mt-3 overflow-hidden p-0" style={TARJETA}>
+            {lideres.map((l, i) => (
+              <View
+                key={l.profile_id}
+                className={`flex-row items-center gap-3 px-4 py-3 ${i === 0 ? "" : "border-t border-black/5"}`}
+              >
+                <Avatar name={l.nombre_completo} size={36} tone={i % 2 === 0 ? "gold" : "navy"} />
+                <View className="flex-1">
+                  <Body className="text-ink" numberOfLines={1}>
+                    {l.nombre_completo ?? "Sin nombre"}
+                  </Body>
+                  <Muted>{l.telefono ?? "Sin teléfono publicado"}</Muted>
                 </View>
-              ) : null}
-            </View>
-          ))}
-        </Card>
-      )}
+                {l.telefono ? (
+                  <View className="flex-row gap-2">
+                    <Pressable
+                      onPress={() =>
+                        Linking.openURL(`https://wa.me/${soloDigitos(l.telefono!)}`).catch(() => {})
+                      }
+                      hitSlop={6}
+                      accessibilityLabel={`WhatsApp a ${l.nombre_completo ?? "líder"}`}
+                      className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
+                    >
+                      <Ionicons name="logo-whatsapp" size={19} color={colors.primary} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => Linking.openURL(`tel:${l.telefono}`).catch(() => {})}
+                      hitSlop={6}
+                      accessibilityLabel={`Llamar a ${l.nombre_completo ?? "líder"}`}
+                      className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
+                    >
+                      <Ionicons name="call-outline" size={18} color={colors.primary} />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ))}
+          </Card>
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -357,7 +391,8 @@ export default function MinisterioDetalle() {
   const insets = useSafeAreaInsets();
   // Las filas de anuncio son las de actividad (ícono + texto): a 240 px no
   // entran. Casi el ancho de la hoja, con la siguiente asomando a la derecha.
-  const anchoAnuncio = Math.min(useWindowDimensions().width - 72, 360);
+  const anchoPantalla = useWindowDimensions().width;
+  const anchoAnuncio = Math.min(anchoPantalla - 72, 360);
   const enFoco = useIsFocused();
   const ministerioId = String(id);
   const { isAdmin } = useAuth();
@@ -369,7 +404,7 @@ export default function MinisterioDetalle() {
   // Roster y historial completo: solo para quien gestiona. `enabled` evita
   // disparar una RPC que va a contestar "no autorizado".
   const { data: integrantes = [] } = useIntegrantesMinisterio(ministerioId, puedeGestionar);
-  const { data: reuniones = [] } = useReunionesMinisterio(ministerioId, puedeGestionar);
+  const { data: reuniones = [], isSuccess: hayReuniones } = useReunionesMinisterio(ministerioId, puedeGestionar);
   // Las mismas reuniones con quién vino, para la grilla de la solapa Integrantes.
   const { data: reunionesConAsistencia = [] } = useReunionesMinisterioConAsistencia(
     ministerioId,
@@ -434,6 +469,15 @@ export default function MinisterioDetalle() {
   // flotan sobre la foto. La barra de estado pasa a clara solo mientras esta
   // pantalla está al frente (ver discipulado/[id].tsx), y solo con la foto ya
   // puesta: mientras carga, abajo está la crema del fondo.
+  const barra = useBarraDetalle(ministerio?.nombre ?? "", ALTO_PORTADA + 32, ALTO_PORTADA - 60);
+  const reducido = useReducedMotion();
+  const scrollY = barra.y;
+  const foto = useAnimatedStyle(() => {
+    const escala = reducido ? 1 : interpolate(scrollY.value, [0, ALTO_PORTADA - 48], [1, 0.64], Extrapolation.CLAMP);
+    return { transform: [{ scale: escala }] };
+  });
+  const scrollX = useSharedValue(0);
+  const desplazarAnuncios = useAnimatedScrollHandler(e => { scrollX.value = e.contentOffset.x; });
   const encabezado = (
     <>
       <Stack.Screen
@@ -442,7 +486,7 @@ export default function MinisterioDetalle() {
           // El layout raíz pinta el header de blanco para todas las pantallas;
           // sin pisarlo, el header transparente igual tapa la portada.
           headerStyle: { backgroundColor: "transparent" },
-          headerTitle: "",
+          ...barra.opciones,
           headerShadowVisible: false,
           headerBackVisible: false,
           headerLeft: () => (
@@ -465,6 +509,7 @@ export default function MinisterioDetalle() {
     </>
   );
 
+  const fotoDetalle = useImagenDestino(cargandoPertenencia ? null : ministerio?.imagen_url, 20);
   if (isLoading || cargandoPertenencia || !ministerio) {
     return (
       <Screen>
@@ -491,8 +536,8 @@ export default function MinisterioDetalle() {
   return (
     <Screen>
       {encabezado}
-      <ScrollView
-        className="flex-1"
+      <ScrollPortada desplazamiento={barra.y}
+        style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
       >
@@ -532,9 +577,10 @@ export default function MinisterioDetalle() {
               inicial del nombre. El borde del color de la hoja la despega de la
               portada. La imagen no se recorta al subirla: `cover` toma el
               centro, que en un cuadrado es lo que se ve. */}
-          <View
-            className="items-center justify-center overflow-hidden"
-            style={{
+          <Animated.View
+            style={[{
+              alignItems: "center", justifyContent: "center", overflow: "hidden",
+              transformOrigin: "left center",
               marginTop: -40,
               width: 84,
               height: 84,
@@ -542,11 +588,11 @@ export default function MinisterioDetalle() {
               borderWidth: 4,
               borderColor: FONDO_HOJA,
               backgroundColor: colors.primary,
-            }}
+            }, foto]}
           >
             {ministerio.imagen_url ? (
               <Image
-                source={{ uri: ministerio.imagen_url }}
+                ref={fotoDetalle} source={{ uri: ministerio.imagen_url }}
                 resizeMode="cover"
                 accessibilityIgnoresInvertColors
                 style={{ width: "100%", height: "100%" }}
@@ -559,7 +605,7 @@ export default function MinisterioDetalle() {
                 {ministerio.nombre.charAt(0).toUpperCase()}
               </Text>
             )}
-          </View>
+          </Animated.View>
 
           <Text
             style={{ fontFamily: fonts.serifBold, fontSize: 30, lineHeight: 36 }}
@@ -695,14 +741,18 @@ export default function MinisterioDetalle() {
                     // Carrusel a lo ancho: se sale del margen de la hoja para que
                     // la tarjeta cortada a la derecha avise que hay más.
                     <GestureDetector gesture={carruselAnuncios}>
-                    <ScrollView
+                    <Animated.ScrollView
                       horizontal
+                      onScroll={desplazarAnuncios}
+                      scrollEventThrottle={16}
+                      snapToInterval={anchoAnuncio + 10}
+                      decelerationRate="fast"
                       showsHorizontalScrollIndicator={false}
-                      className="-mx-5"
+                      style={{ marginHorizontal: -20 }}
                       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 12, gap: 10 }}
                     >
-                      {anunciosDelMinisterio.map((a) => (
-                        <View key={a.id} style={{ width: anchoAnuncio }}>
+                      {anunciosDelMinisterio.map((a, i) => (
+                        <TarjetaCarrusel key={a.id} x={scrollX} ancho={anchoAnuncio} indice={i}>
                           <AnuncioFila
                             a={a}
                             mostrarAlcance={false}
@@ -716,9 +766,9 @@ export default function MinisterioDetalle() {
                             }
                             style={TARJETA}
                           />
-                        </View>
+                        </TarjetaCarrusel>
                       ))}
-                    </ScrollView>
+                    </Animated.ScrollView>
                     </GestureDetector>
                   )}
                 </>
@@ -784,11 +834,12 @@ export default function MinisterioDetalle() {
               <View>
                 <View className="mt-5 flex-row gap-2.5">
                   <Dato
-                    valor={String(delMes?.reuniones.length ?? 0)}
+                    valor={hayReuniones ? delMes?.reuniones.length ?? 0 : null}
+                    activa={solapa === "reuniones"}
                     titulo={delMes?.reuniones.length === 1 ? "Reunión" : "Reuniones"}
                     detalle={nombreMes}
                   />
-                  <Dato valor={formatMoneda(delMes?.total ?? 0)} titulo="Ofrenda" detalle={nombreMes} />
+                  <Dato valor={hayReuniones ? delMes?.total ?? 0 : null} formato="moneda" activa={solapa === "reuniones"} titulo="Ofrenda" detalle={nombreMes} />
                 </View>
 
                 <Encabezado titulo="Historial" />
@@ -884,7 +935,7 @@ export default function MinisterioDetalle() {
           )}
           </Paneles>
         </View>
-      </ScrollView>
+      </ScrollPortada>
     </Screen>
   );
 }

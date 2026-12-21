@@ -1,3 +1,5 @@
+import { SeccionDesplegable } from "../../components/SeccionDesplegable";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Text, View } from "react-native";
@@ -100,11 +102,14 @@ export default function EditarDiscipulado() {
     return [p ? opcion(p) : { id: discipuladorId, nombre: "Sin nombre" }];
   }, [discipuladorId, profiles]);
 
+  const [validar, setValidar] = useState(false);
+  const [validarMotivo, setValidarMotivo] = useState(false);
+  const horaLimpia = hora.trim();
+  const horaInvalida = !/^([01]\d|2[0-3]):[0-5]\d$/.test(horaLimpia);
+
   const guardar = async () => {
-    if (!/^\d{2}:\d{2}$/.test(hora)) {
-      Alert.alert("Hora inválida", "Usá el formato HH:MM (ej. 19:00).");
-      return;
-    }
+    setValidar(true);
+    if (horaInvalida) return;
     try {
       await upsert.mutateAsync({
         ...(editingId ? { id: editingId } : {}),
@@ -113,10 +118,11 @@ export default function EditarDiscipulado() {
         sexo,
         modalidad,
         dia_semana: dia,
-        hora_inicio: `${hora}:00`,
+        hora_inicio: `${horaLimpia}:00`,
         ubicacion: ubicacion.trim() || null,
         discipulador_id: discipuladorId,
       });
+      confirmarGuardado("Discipulado guardado");
       router.back();
     } catch (e: any) {
       const msg =
@@ -128,10 +134,8 @@ export default function EditarDiscipulado() {
   };
 
   const confirmarBaja = async () => {
-    if (!motivo.trim()) {
-      Alert.alert("Falta el motivo", "Indicá por qué se da de baja el discipulado.");
-      return;
-    }
+    setValidarMotivo(true);
+    if (!motivo.trim()) return;
     if (!editingId) return;
     try {
       await baja.mutateAsync({ id: editingId, motivo: motivo.trim() });
@@ -165,7 +169,7 @@ export default function EditarDiscipulado() {
         ))}
       </View>
 
-      <Field label="Hora de inicio" icon="time-outline" value={hora} onChangeText={setHora} placeholder="19:00" autoCapitalize="none" />
+      <Field label="Hora de inicio" icon="time-outline" value={hora} error={validar && horaInvalida ? "Usá una hora válida, por ejemplo 19:00." : undefined} onChangeText={setHora} placeholder="19:00" autoCapitalize="none" />
 
       <Label className="mb-1.5">Sexo del grupo</Label>
       <View className="mb-4 flex-row gap-2">
@@ -224,18 +228,20 @@ export default function EditarDiscipulado() {
       {editingId && isAdmin && (
         <View className="mt-8 border-t border-black/10 pt-5">
           <Label className="mb-1">Zona de riesgo</Label>
-          {!showBaja ? (
+          {!showBaja && (
             <>
               <Muted className="mb-3">
                 Dar de baja oculta el discipulado y libera a su discipulador. Se puede reactivar luego.
               </Muted>
               <Button title="Dar de baja el discipulado" variant="danger" onPress={() => setShowBaja(true)} />
             </>
-          ) : (
+          )}
+          <SeccionDesplegable abierta={showBaja}>
             <Card className="border-danger/30">
               <Field
                 label="Motivo de la baja"
                 value={motivo}
+                error={validarMotivo && !motivo.trim() ? "Indicá el motivo de la baja." : undefined}
                 onChangeText={setMotivo}
                 placeholder="Ej. El grupo dejó de reunirse"
                 multiline
@@ -247,6 +253,7 @@ export default function EditarDiscipulado() {
                     variant="outline"
                     size="sm"
                     onPress={() => {
+                      setValidarMotivo(false);
                       setShowBaja(false);
                       setMotivo("");
                     }}
@@ -257,7 +264,7 @@ export default function EditarDiscipulado() {
                 </View>
               </View>
             </Card>
-          )}
+          </SeccionDesplegable>
         </View>
       )}
     </KeyboardScrollView>

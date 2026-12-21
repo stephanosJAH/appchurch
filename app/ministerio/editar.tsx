@@ -1,3 +1,5 @@
+import { SeccionDesplegable } from "../../components/SeccionDesplegable";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Image, Text, View } from "react-native";
@@ -130,16 +132,14 @@ export default function EditarMinisterio() {
     setQuitarImagen(false);
   };
 
+  const [validar, setValidar] = useState(false);
+  const [validarMotivo, setValidarMotivo] = useState(false);
+  const horaLimpia = hora.trim();
+  const horaInvalida = dia !== null && !!horaLimpia && !/^([01]\d|2[0-3]):[0-5]\d$/.test(horaLimpia);
+
   const guardar = async () => {
-    if (!nombre.trim()) {
-      Alert.alert("Falta el nombre", "Un ministerio necesita un nombre (ej. «Jóvenes»).");
-      return;
-    }
-    const horaLimpia = hora.trim();
-    if (horaLimpia && !/^\d{2}:\d{2}$/.test(horaLimpia)) {
-      Alert.alert("Hora inválida", "Usá el formato HH:MM (ej. 19:00).");
-      return;
-    }
+    setValidar(true);
+    if (!nombre.trim() || horaInvalida) return;
     try {
       const datos = {
         nombre: nombre.trim(),
@@ -176,6 +176,7 @@ export default function EditarMinisterio() {
       if (isAdmin) {
         await asignar.mutateAsync({ ministerioId: guardado.id, profileIds: lideres });
       }
+      confirmarGuardado("Ministerio guardado");
       router.back();
     } catch (e: any) {
       const msg = /ministerios_nombre_unico/.test(e?.message ?? "")
@@ -188,10 +189,8 @@ export default function EditarMinisterio() {
   };
 
   const confirmarBaja = async () => {
-    if (!motivo.trim()) {
-      Alert.alert("Falta el motivo", "Indicá por qué se da de baja el ministerio.");
-      return;
-    }
+    setValidarMotivo(true);
+    if (!motivo.trim()) return;
     if (!editingId) return;
     try {
       await baja.mutateAsync({ id: editingId, motivo: motivo.trim() });
@@ -225,6 +224,7 @@ export default function EditarMinisterio() {
       <Field
         label="Nombre"
         value={nombre}
+        error={validar && !nombre.trim() ? "Ingresá el nombre del ministerio." : undefined}
         onChangeText={setNombre}
         placeholder="Ej. Jóvenes"
         autoCapitalize="words"
@@ -304,16 +304,16 @@ export default function EditarMinisterio() {
         ))}
       </View>
 
-      {dia !== null && (
+      <SeccionDesplegable abierta={dia !== null}>
         <Field
           label="Hora de inicio (opcional)"
           icon="time-outline"
-          value={hora}
+          value={hora} error={validar && horaInvalida ? "Usá una hora válida, por ejemplo 19:00." : undefined}
           onChangeText={setHora}
           placeholder="19:00"
           autoCapitalize="none"
         />
-      )}
+      </SeccionDesplegable>
 
       {isAdmin && (
         <>
@@ -365,7 +365,7 @@ export default function EditarMinisterio() {
       {editingId && isAdmin && (
         <View className="mt-8 border-t border-black/10 pt-5">
           <Label className="mb-1">Zona de riesgo</Label>
-          {!showBaja ? (
+          {!showBaja && (
             <>
               <Muted className="mb-3">
                 Dar de baja oculta el ministerio para su gente. Conserva líderes,
@@ -373,11 +373,13 @@ export default function EditarMinisterio() {
               </Muted>
               <Button title="Dar de baja el ministerio" variant="danger" onPress={() => setShowBaja(true)} />
             </>
-          ) : (
+          )}
+          <SeccionDesplegable abierta={showBaja}>
             <Card className="border-danger/30">
               <Field
                 label="Motivo de la baja"
                 value={motivo}
+                error={validarMotivo && !motivo.trim() ? "Indicá el motivo de la baja." : undefined}
                 onChangeText={setMotivo}
                 placeholder="Ej. El ministerio dejó de funcionar"
                 multiline
@@ -389,6 +391,7 @@ export default function EditarMinisterio() {
                     variant="outline"
                     size="sm"
                     onPress={() => {
+                      setValidarMotivo(false);
                       setShowBaja(false);
                       setMotivo("");
                     }}
@@ -405,7 +408,7 @@ export default function EditarMinisterio() {
                 </View>
               </View>
             </Card>
-          )}
+          </SeccionDesplegable>
         </View>
       )}
     </KeyboardScrollView>

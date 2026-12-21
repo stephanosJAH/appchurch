@@ -1,3 +1,4 @@
+import { useMiniatura, useImagenDestino } from "./Transiciones";
 import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -97,14 +98,15 @@ const PORTADA_SIN_VIDEO: ImageSourcePropType = require("../assets/fondo-logo-cen
 
 // Portada 16:9 de una reunión: la miniatura del video o, mientras no hay link,
 // la imagen con el logo de la iglesia. `children` va encima (chips, play).
-export function PortadaPredica({ videoId, children }: PropsWithChildren<{ videoId: string | null }>) {
+export function PortadaPredica({ videoId, children, origen }: PropsWithChildren<{ videoId: string | null; origen?: React.Ref<React.ComponentRef<typeof Image>> }>) {
+  const destino = useImagenDestino(!origen && videoId ? miniaturaDe(videoId) : null, 16);
   const miniatura = videoId ? miniaturaDe(videoId) : null;
   return (
     <View style={{ aspectRatio: 16 / 9 }} className="overflow-hidden bg-navy">
       {/* Ancho y alto explícitos, no solo los cuatro bordes en 0: una imagen
           local trae su tamaño propio (1920x1080) y sin esto se desborda. */}
       <Image
-        source={miniatura ? { uri: miniatura } : PORTADA_SIN_VIDEO}
+        ref={origen ?? destino} source={miniatura ? { uri: miniatura } : PORTADA_SIN_VIDEO}
         resizeMode="cover"
         style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }}
       />
@@ -117,15 +119,17 @@ export function PortadaPredica({ videoId, children }: PropsWithChildren<{ videoI
 // PDF, notas) en vez de abrir YouTube: el video está a un toque desde ahí.
 export function PredicaCard({ predica }: { predica: Predica }) {
   const router = useRouter();
+  const foto = useMiniatura(predica.video_id ? miniaturaDe(predica.video_id) : null, 16, () =>
+    router.push({ pathname: "/predica/[id]", params: { id: predica.id } }));
   const detalle = [predica.predicador, predica.cita_biblica].filter(Boolean).join(" · ");
 
   return (
     <Pulsable
-      onPress={() => router.push({ pathname: "/predica/[id]", params: { id: predica.id } })}
+      onPress={foto.navegar}
       className="active:opacity-90"
     >
       <Marco>
-        <PortadaPredica videoId={predica.video_id}>
+        <PortadaPredica origen={foto.ref} videoId={predica.video_id}>
           <View className="absolute left-3 top-3 flex-row gap-2">
             {!predica.publicada ? (
               <Chip tone="neutral">Borrador</Chip>

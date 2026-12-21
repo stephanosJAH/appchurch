@@ -1,3 +1,4 @@
+import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Alert, StyleProp, Text, View, ViewStyle } from "react-native";
@@ -20,6 +21,10 @@ import { Button, Card, Label, Muted } from "./ui";
 // dadas de baja, los eventos ya terminados y los anuncios vencidos, que es lo
 // que hace falta para reactivar, corregir o limpiar. Con el ministerio dado de
 // baja no se ofrecen altas: la base ya no deja escribir a sus líderes (0043).
+
+const entrada = FadeIn.duration(180);
+const salida = FadeOut.duration(120);
+const reordenar = LinearTransition.duration(200);
 
 export function PublicacionesMinisterio({
   ministerioId,
@@ -120,21 +125,22 @@ export function PublicacionesMinisterio({
             const tipo = TIPOS_ANUNCIO[a.tipo] ?? TIPOS_ANUNCIO.informacion;
             const vencido = !!a.vence_el && a.vence_el < hoy;
             return (
-              <Fila
-                key={a.id}
-                icono={tipo.iconoLinea}
-                tinta={tipo.tinta}
-                titulo={a.titulo}
-                detalle={
-                  `${tipo.etiqueta} · ${formatFechaCorta(a.created_at)}` +
-                  (a.vence_el && !vencido ? ` · vence ${formatFechaCorta(a.vence_el)}` : "")
-                }
-                soloIntegrantes={a.audiencia === "lideres"}
-                chip={vencido ? "Vencido" : a.fijado ? "Fijado" : undefined}
-                separador={i > 0}
-                onPress={() => abrirAnuncio(a.id, a.titulo, vencido)}
-                accion={vencido ? "trash-outline" : "create-outline"}
-              />
+              <Animated.View key={a.id} entering={entrada} exiting={salida} layout={reordenar}>
+                <Fila
+                  icono={tipo.iconoLinea}
+                  tinta={tipo.tinta}
+                  titulo={a.titulo}
+                  detalle={
+                    `${tipo.etiqueta} · ${formatFechaCorta(a.created_at)}` +
+                    (a.vence_el && !vencido ? ` · vence ${formatFechaCorta(a.vence_el)}` : "")
+                  }
+                  soloIntegrantes={a.audiencia === "lideres"}
+                  chip={vencido ? "Vencido" : a.fijado ? "Fijado" : undefined}
+                  separador={i > 0}
+                  onPress={() => abrirAnuncio(a.id, a.titulo, vencido)}
+                  accion={vencido ? "trash-outline" : "create-outline"}
+                />
+              </Animated.View>
             );
           })}
         </Card>
@@ -147,15 +153,16 @@ export function PublicacionesMinisterio({
       ) : (
         <Card style={tarjeta} className="py-1">
           {actividadesOrden.map((a, i) => (
-            <FilaActividad
-              key={a.id}
-              a={a}
-              separador={i > 0}
-              icono="create-outline"
-              onPress={() =>
-                router.push({ pathname: "/actividad-semanal/editar", params: { id: a.id } })
-              }
-            />
+            <Animated.View key={a.id} entering={entrada} exiting={salida} layout={reordenar}>
+              <FilaActividad
+                a={a}
+                separador={i > 0}
+                icono="create-outline"
+                onPress={() =>
+                  router.push({ pathname: "/actividad-semanal/editar", params: { id: a.id } })
+                }
+              />
+            </Animated.View>
           ))}
         </Card>
       )}
@@ -167,13 +174,14 @@ export function PublicacionesMinisterio({
       ) : (
         <Card style={tarjeta} className="py-1">
           {[...proximos, ...pasados].map((e, i) => (
-            <FilaEvento
-              key={e.id}
-              e={e}
-              separador={i > 0}
-              icono="create-outline"
-              onPress={() => router.push({ pathname: "/actividad/editar", params: { id: e.id } })}
-            />
+            <Animated.View key={e.id} entering={entrada} exiting={salida} layout={reordenar}>
+              <FilaEvento
+                e={e}
+                separador={i > 0}
+                icono="create-outline"
+                onPress={() => router.push({ pathname: "/actividad/editar", params: { id: e.id } })}
+              />
+            </Animated.View>
           ))}
         </Card>
       )}

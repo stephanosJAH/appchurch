@@ -3,6 +3,7 @@ import { supabase } from "../supabase";
 import { CandidatoDiscipulado, Participacion, Sexo } from "../types";
 
 export const participacionesKeys = {
+  padron: ["participaciones", "padron"] as const,
   byDiscipulado: (discipuladoId: string) =>
     ["participaciones", discipuladoId] as const,
   // Cuelga de la key del grupo a propósito: invalidar el roster después de
@@ -10,6 +11,28 @@ export const participacionesKeys = {
   candidatos: (discipuladoId: string, texto: string) =>
     ["participaciones", discipuladoId, "candidatos", texto] as const,
 };
+
+// Traer solo los vínculos del padrón, sin pedir un roster por grupo.
+// Paginar por id evita perder asignaciones al alcanzar el límite de Supabase.
+export function useParticipacionesPadron() {
+  return useQuery({
+    queryKey: participacionesKeys.padron,
+    queryFn: async () => {
+      const vinculos: { miembro_id: string; discipulado_id: string }[] = [];
+      const limite = 500;
+      for (let inicio = 0; ; inicio += limite) {
+        const { data, error } = await supabase.from("participaciones")
+          .select("miembro_id, discipulado_id")
+          .eq("activo", true)
+          .order("id")
+          .range(inicio, inicio + limite - 1);
+        if (error) throw error;
+        vinculos.push(...data);
+        if (data.length < limite) return vinculos;
+      }
+    },
+  });
+}
 
 // Lista de discípulos (participaciones) de un discipulado, con datos del miembro.
 export function useParticipaciones(discipuladoId: string) {
@@ -66,10 +89,34 @@ export function useAgregarParticipacion(discipuladoId: string) {
         );
       if (error) throw error;
     },
-    onSuccess: () =>
-      qc.invalidateQueries({
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: participacionesKeys.padron });
+      return qc.invalidateQueries({
         queryKey: participacionesKeys.byDiscipulado(discipuladoId),
-      }),
+      });
+    },
+  });
+}
+
+// Un solo upsert para las dos puntas del cambio. Si falla el alta, la baja
+// también se revierte. El conflicto por grupo y miembro conserva el historial.
+export function useCambiarDiscipulados(miembroId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ quitar, sumar }: { quitar: string[]; sumar: string[] }) => {
+      const filas = [
+        ...quitar.map(discipulado_id => ({ discipulado_id, miembro_id: miembroId, activo: false })),
+        ...sumar.map(discipulado_id => ({ discipulado_id, miembro_id: miembroId, activo: true })),
+      ];
+      if (!filas.length) return;
+      const { error } = await supabase.from("participaciones")
+        .upsert(filas, { onConflict: "discipulado_id,miembro_id" });
+      if (error) throw error;
+    },
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["participaciones"], refetchType: "all" }),
+      qc.invalidateQueries({ queryKey: ["mi-grupo"] }),
+    ]),
   });
 }
 
@@ -156,6 +203,7 @@ export function useCrearMiembroEnDiscipulado() {
       qc.invalidateQueries({
         queryKey: participacionesKeys.byDiscipulado(discipuladoId),
       });
+      qc.invalidateQueries({ queryKey: participacionesKeys.padron });
       qc.invalidateQueries({ queryKey: ["miembros"] });
     },
   });
@@ -187,6 +235,7 @@ export function useAgregarDiscipuloNuevo(discipuladoId: string) {
       qc.invalidateQueries({
         queryKey: participacionesKeys.byDiscipulado(discipuladoId),
       });
+      qc.invalidateQueries({ queryKey: participacionesKeys.padron });
       qc.invalidateQueries({ queryKey: ["miembros"] });
     },
   });

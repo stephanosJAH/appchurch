@@ -1,5 +1,7 @@
+import { useBarraDetalle } from "./BarraCompacta";
+import { ScrollPortada } from "./ScrollPortada";
 import { Ionicons } from "@expo/vector-icons";
-import { useIsFocused } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
@@ -79,6 +81,7 @@ export function MiGrupoDetalle({ grupoId, titulo }: { grupoId?: string; titulo?:
   const enFoco = useIsFocused();
   const { data: grupos = [], isLoading } = useMiGrupo();
   const grupo = grupos.find((g) => g.id === grupoId);
+  const barra = useBarraDetalle(grupo?.nombre ?? grupo?.descripcion_etaria ?? "Discipulado", 64, undefined, "Mi discipulado");
   const { data: reuniones = [], isLoading: cargandoReuniones } = useReunionesDeMiGrupo(grupo?.id);
 
   if (isLoading) {
@@ -139,7 +142,16 @@ export function MiGrupoDetalle({ grupoId, titulo }: { grupoId?: string; titulo?:
   return (
     <>
       {enFoco && <StatusBar style="light" />}
-      <ScrollView
+      {!titulo && (
+        <Stack.Screen options={{
+          ...barra.opciones,
+          headerStyle: { backgroundColor: acuarela.medianoche },
+          headerTintColor: colors.onPrimary,
+        }} />
+      )}
+      <ScrollPortada
+        desplazamiento={barra.y}
+        barra={titulo ? { titulo: nombre, fin: 98, superior: insets.top } : undefined}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
       >
@@ -228,7 +240,7 @@ export function MiGrupoDetalle({ grupoId, titulo }: { grupoId?: string; titulo?:
             </Card>
           )}
         </View>
-      </ScrollView>
+      </ScrollPortada>
     </>
   );
 }

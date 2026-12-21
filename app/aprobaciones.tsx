@@ -1,3 +1,4 @@
+import { confirmarGuardado } from "../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
@@ -91,6 +92,7 @@ function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: 
           onPress: async () => {
             try {
               await resolver.mutateAsync({ profileId: profile.id, miembroId: c.id });
+              confirmarGuardado("Cuenta enlazada");
               onVolver();
             } catch (e: any) {
               Alert.alert("Error", e.message ?? "No se pudo enlazar la cuenta.");
@@ -210,11 +212,10 @@ function CrearFichaYActivar({
   const [telefono, setTelefono] = useState("");
   const [showPicker, setShowPicker] = useState(false);
 
+  const [validarNombre, setValidarNombre] = useState(false);
   const onCrear = async () => {
-    if (!nombre.trim()) {
-      Alert.alert("Falta el nombre", "Ingresá al menos el nombre.");
-      return;
-    }
+    setValidarNombre(true);
+    if (!nombre.trim()) return;
     try {
       await resolver.mutateAsync({
         profileId: profile.id,
@@ -226,6 +227,7 @@ function CrearFichaYActivar({
           telefono: telefono.trim() || null,
         },
       });
+      confirmarGuardado("Ficha creada y cuenta habilitada");
       onListo();
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "No se pudo crear la ficha.");
@@ -241,7 +243,7 @@ function CrearFichaYActivar({
 
       <Card>
         <Label className="mb-3">Ficha nueva del padrón</Label>
-        <Field label="Nombre" value={nombre} onChangeText={setNombre} autoCapitalize="words" />
+        <Field label="Nombre" value={nombre} error={validarNombre && !nombre.trim() ? "Ingresá el nombre." : undefined} onChangeText={setNombre} autoCapitalize="words" />
         <Field
           label="Apellido"
           value={apellido}

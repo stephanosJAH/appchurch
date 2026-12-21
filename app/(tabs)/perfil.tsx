@@ -1,18 +1,22 @@
+import Animated, { FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { useMiniatura } from "../../components/Transiciones";
+import { Cifra, FormatoCifra, useVisible, useConteo } from "../../components/Cifra";
+import { ScrollPortada } from "../../components/ScrollPortada";
 import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused, useRouter } from "expo-router";
-import { ReactNode, useMemo } from "react";
-import { Alert, Image, ScrollView, Text, View } from "react-native";
+import { ReactNode, useEffect, useMemo } from "react";
+import { Alert, Image, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { EliminarCuentaButton } from "../../components/EliminarCuenta";
 import { FotoMinisterio } from "../../components/FotoMinisterio";
-import { FotoPerfilEditable } from "../../components/FotoPerfil";
+import { FotoPerfil, FotoPerfilEditable } from "../../components/FotoPerfil";
 import { VersionApp } from "../../components/VersionApp";
-import { Avatar, Body, Button, Card, Chip, Display, Headline, Label, Muted, Screen } from "../../components/ui";
+import { Avatar, Body, Button, Card, Chip, Headline, Label, Muted, Screen } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
-import { formatMoneda, toISODate } from "../../lib/date";
+import { toISODate } from "../../lib/date";
 import { usePendientes } from "../../lib/queries/profiles";
 import { useDiscipulados } from "../../lib/queries/discipulados";
 import { useEventosVigentes } from "../../lib/queries/eventos";
@@ -39,6 +43,23 @@ function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) 
 
 // `inicio` reemplaza al ícono cuando la fila lleva su propia imagen (la foto
 // del ministerio).
+function Pendientes({ cantidad }: { cantidad: number }) {
+  const { ref, listo, visible } = useVisible(true);
+  const reducido = useReducedMotion();
+  const valor = useConteo(cantidad, visible && !reducido && cantidad > 1);
+  return (
+    <Animated.View ref={ref} collapsable={false} onLayout={() => { listo.value = true; }}
+      accessibilityLiveRegion="polite" exiting={FadeOut.duration(120)}>
+      <Animated.View key={cantidad} entering={ZoomIn.duration(160)}>
+        <View className="min-w-6 items-center rounded-full bg-gold-container px-2">
+          <Body accessibilityLabel={String(cantidad)}
+            style={{ fontFamily: fonts.sansBold, color: colors.primary, lineHeight: 24 }}>{valor}</Body>
+        </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 function Row({
   icon,
   inicio,
@@ -66,13 +87,19 @@ function Row({
         </View>
       )}
       <Body className="flex-1 text-ink">{label}</Body>
-      {cantidad != null && cantidad > 0 && (
-        <View className="min-w-6 items-center rounded-full bg-gold-container px-2">
-          <Body style={{ fontFamily: fonts.sansBold, color: colors.primary, lineHeight: 24 }}>{cantidad}</Body>
-        </View>
-      )}
+      {cantidad != null && cantidad > 0 && <Pendientes cantidad={cantidad} />}
       <Ionicons name="chevron-forward" size={16} color={colors.outline} />
     </Pulsable>
+  );
+}
+
+function FilaMinisterio({ nombre, imagen, label, last, abrir }: {
+  nombre: string; imagen?: string | null; label: string; last: boolean; abrir: () => void;
+}) {
+  const foto = useMiniatura(imagen, 7, abrir);
+  return (
+    <Row inicio={<FotoMinisterio nombre={nombre} imagenUrl={imagen} size={32} imagenRef={foto.ref} />}
+      label={label} onPress={foto.navegar} last={last} />
   );
 }
 
@@ -80,24 +107,41 @@ function StatCard({
   icon,
   label,
   value,
+  formato,
   hint,
   onPress,
   cta = "Ver desglose",
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
-  value: string;
+  value: number | null;
+  formato?: FormatoCifra;
   hint?: string;
   onPress?: () => void;
   cta?: string;
 }) {
+  const { ref, listo, visible } = useVisible(true);
+  const reducido = useReducedMotion();
+  // La tarjeta es legible incluso si no se puede medir su posición.
+  const progreso = useSharedValue(1);
+  useEffect(() => {
+    if (!visible || reducido) return;
+    progreso.value = 0;
+    progreso.value = withTiming(1, { duration: 240 });
+  }, [visible, reducido, progreso]);
+  const entrada = useAnimatedStyle(() => ({
+    opacity: 0.45 + 0.55 * progreso.value,
+    transform: [{ translateY: 9 * (1 - progreso.value) }],
+  }));
   const inner = (
     <Card>
       <View className="flex-row items-start justify-between">
         <View className="flex-1">
           <Label>{label}</Label>
-          <Display className="mt-1">{value}</Display>
-          {hint ? (
+          <View className="mt-1">
+            <Cifra valor={value} formato={formato} />
+          </View>
+          {hint && value != null ? (
             <View className="mt-1 flex-row items-center gap-1">
               <Ionicons name="trending-up" size={14} color={colors.tertiary} />
               <Muted className="text-gold">{hint}</Muted>
@@ -116,11 +160,14 @@ function StatCard({
       </View>
     </Card>
   );
-  if (!onPress) return inner;
   return (
-    <Pulsable onPress={onPress} className="active:opacity-80">
-      {inner}
-    </Pulsable>
+    <Animated.View ref={ref} collapsable={false} onLayout={() => { listo.value = true; }} style={entrada}>
+      {onPress ? (
+        <Pulsable onPress={onPress} className="active:opacity-80">
+          {inner}
+        </Pulsable>
+      ) : inner}
+    </Animated.View>
   );
 }
 
@@ -141,17 +188,17 @@ export default function Perfil() {
 
   // Resumen mensual de gestión (ofrendas, miembros del grupo, actividades):
   // solo obrero/admin. Un miembro no gestiona grupos ni ve ofrendas.
-  const { data: discipulados = [] } = useDiscipulados();
-  const { data: eventosVigentes = [] } = useEventosVigentes();
+  const { data: discipulados = [], isSuccess: discipuladosListos } = useDiscipulados();
+  const { data: eventosVigentes = [], isSuccess: eventosVigentesListos } = useEventosVigentes();
   // Solo actividades/anuncios, sin las reuniones de discipulado.
   const eventos = eventosVigentes.filter((e) => e.tipo !== "discipulado" && !e.discipulado_id);
   // Padrón completo (no el directorio, que excluye menores y a quienes no
   // tienen fecha de nacimiento cargada).
-  const { data: miembros = [] } = useMiembros();
+  const { data: miembros = [], isSuccess: miembrosListos } = useMiembros();
   // Un discipulador lidera a lo sumo un grupo (constraint 1:1); sus "miembros"
   // son las participaciones activas de ese grupo, no el padrón completo.
   const miDiscipulado = discipulados.find((d) => d.discipulador_id === profile?.id);
-  const { data: misParticipaciones = [] } = useParticipaciones(
+  const { data: misParticipaciones = [], isSuccess: misParticipacionesListos } = useParticipaciones(
     isAdmin ? "" : miDiscipulado?.id ?? ""
   );
   const { desde, hasta, mesLabel } = useMemo(() => {
@@ -164,7 +211,7 @@ export default function Perfil() {
       mesLabel: now.toLocaleDateString("es-AR", { month: "long", year: "numeric" }),
     };
   }, []);
-  const { data: reunionesMes = [] } = useReunionesMes(desde, hasta);
+  const { data: reunionesMes = [], isSuccess: reunionesMesListos } = useReunionesMes(desde, hasta);
   // ofrenda_total llega como string (numeric de Postgres): coercionar antes de sumar.
   const ofrendasMes = reunionesMes.reduce((s, r) => s + Number(r.ofrenda_total ?? 0), 0);
 
@@ -175,7 +222,7 @@ export default function Perfil() {
   const ministeriosQueLidero = misMinisterios.filter((m) => m.soy_lider);
   const gestionaMinisterios = isAdmin || ministeriosQueLidero.length > 0;
   // Libro de ofrendas separado del de discipulados (dos tablas, ver 0025).
-  const { data: reunionesMinMes = [] } = useReunionesMinisterioMes(
+  const { data: reunionesMinMes = [], isSuccess: reunionesMinMesListos } = useReunionesMinisterioMes(
     desde,
     hasta,
     gestionaMinisterios
@@ -196,7 +243,12 @@ export default function Perfil() {
     <Screen>
       {enFoco && <StatusBar style="light" />}
       <View style={{ height: insets.top, backgroundColor: acuarela.medianoche }} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+      <ScrollPortada
+        barra={{
+          titulo: profile?.nombre_completo || "Perfil", fin: 158,
+          imagen: <FotoPerfil size={30} nombre={profile?.nombre_completo} fotoPath={profile?.foto_path} />,
+        }}
+        contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <FondoEncabezado>
           <View className="items-start px-5 pt-4">
             <Text accessibilityRole="header" style={{ fontFamily: fonts.serifSemibold, fontSize: 22, lineHeight: 30, color: "#fff" }}>Perfil</Text>
@@ -245,11 +297,11 @@ export default function Perfil() {
           {misMinisterios.length > 0 && (
             <Seccion titulo={misMinisterios.length === 1 ? "Mi ministerio" : "Mis ministerios"}>
               {misMinisterios.map((m, i) => (
-                <Row
+                <FilaMinisterio
                   key={m.id}
-                  inicio={<FotoMinisterio nombre={m.nombre} imagenUrl={m.imagen_url} size={32} />}
+                  nombre={m.nombre} imagen={m.imagen_url}
                   label={m.soy_lider ? `${m.nombre} · Liderás` : m.nombre}
-                  onPress={() => router.push({ pathname: "/ministerio/[id]", params: { id: m.id } })}
+                  abrir={() => router.push({ pathname: "/ministerio/[id]", params: { id: m.id } })}
                   last={i === misMinisterios.length - 1}
                 />
               ))}
@@ -282,7 +334,8 @@ export default function Perfil() {
                   <StatCard
                     icon="sparkles-outline"
                     label="Ofrendas de ministerios"
-                    value={formatMoneda(ofrendasMinisterioMes)}
+                    value={reunionesMinMesListos ? ofrendasMinisterioMes : null}
+                    formato="moneda"
                     hint={`${reunionesMinMes.length} reuniones este mes`}
                     onPress={() =>
                       router.push({ pathname: "/ofrendas", params: { origen: "ministerio" } })
@@ -294,7 +347,8 @@ export default function Perfil() {
                 <StatCard
                   icon="wallet-outline"
                   label="Ofrendas de discipulados"
-                  value={formatMoneda(ofrendasMes)}
+                  value={reunionesMesListos ? ofrendasMes : null}
+                  formato="moneda"
                   hint={`${reunionesMes.length} reuniones este mes`}
                   onPress={() =>
                     router.push({ pathname: "/ofrendas", params: { origen: "discipulado" } })
@@ -304,13 +358,13 @@ export default function Perfil() {
                   <StatCard
                     icon="people-outline"
                     label="Miembros"
-                    value={String(miembros.length)}
+                    value={miembrosListos ? miembros.length : null}
                   />
                 ) : (
                   <StatCard
                     icon="people-outline"
                     label="Miembros de tu discipulado"
-                    value={String(misParticipaciones.length)}
+                    value={discipuladosListos && (!miDiscipulado || misParticipacionesListos) ? misParticipaciones.length : null}
                     onPress={miDiscipulado ? () => router.push(`/discipulado/${miDiscipulado.id}`) : undefined}
                     cta="Ver miembros"
                   />
@@ -318,7 +372,7 @@ export default function Perfil() {
                 <StatCard
                   icon="calendar-outline"
                   label="Actividades vigentes"
-                  value={String(eventos.length)}
+                  value={eventosVigentesListos ? eventos.length : null}
                 />
                 </>
                 )}
@@ -369,7 +423,7 @@ export default function Perfil() {
           </Pulsable>
           <VersionApp />
         </View>
-      </ScrollView>
+      </ScrollPortada>
     </Screen>
   );
 }

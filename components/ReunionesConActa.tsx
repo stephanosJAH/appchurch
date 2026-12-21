@@ -1,3 +1,5 @@
+import { confirmarGuardado } from "./Confirmacion";
+import Motion, { FadeIn } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
@@ -279,7 +281,10 @@ function FormularioActa({ textos, reunion, reuniones, useAsistencias, useRegistr
         asistencias,
       },
       {
-        onSuccess: onCerrar,
+        onSuccess: () => {
+          onCerrar();
+          confirmarGuardado("Cambios guardados");
+        },
         onError: (e: unknown) => Alert.alert("No se pudo guardar", (e as Error).message),
       }
     );
@@ -414,9 +419,9 @@ function FormularioActa({ textos, reunion, reuniones, useAsistencias, useRegistr
             <View className="mb-1.5 flex-row items-center justify-between">
               <Label>Participantes</Label>
               {elegidos.length > 0 && (
-                <Muted>
-                  {presentes} de {elegidos.length} presentes
-                </Muted>
+                <Motion.View key={presentes} entering={FadeIn.duration(140)} accessibilityLiveRegion="polite">
+                  <Muted>{presentes} de {elegidos.length} presentes</Muted>
+                </Motion.View>
               )}
             </View>
 

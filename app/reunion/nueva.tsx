@@ -2,6 +2,10 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MarcaAsistencia } from "../../components/MarcaAsistencia";
+import Motion, { FadeIn } from "react-native-reanimated";
+import { pulsoSeleccion } from "../../components/Movimiento";
+import { confirmarGuardado } from "../../components/Confirmacion";
 import {
   ActivityIndicator,
   Alert,
@@ -129,6 +133,7 @@ export default function NuevaReunion() {
   const registrarDisc = useRegistrarReunion();
   const registrarMin = useRegistrarReunionMinisterio();
   const guardando = esMinisterio ? registrarMin.isPending : registrarDisc.isPending;
+
 
   const [fecha, setFecha] = useState(todayISO());
   const [showPicker, setShowPicker] = useState(false);
@@ -294,12 +299,14 @@ export default function NuevaReunion() {
   // no tiene asistencia (se sumó después) arranca ausente.
   const presenteDe = (mid: string) => presentes[mid] ?? !editandoId;
   const toggle = (mid: string) => {
+    if (!presenteDe(mid)) pulsoSeleccion();
     setTocado(true);
     setPresentes((p) => ({ ...p, [mid]: !presenteDe(mid) }));
   };
   // En bloque, sobre todo el roster (no solo lo filtrado): se arranca del
   // extremo más cercano y se corrige a los pocos que difieren.
   const marcarTodos = (presente: boolean) => {
+    if (presente && roster.some(f => !presenteDe(f.miembro_id))) pulsoSeleccion();
     setTocado(true);
     setPresentes(Object.fromEntries(roster.map((f) => [f.miembro_id, presente])));
   };
@@ -382,6 +389,7 @@ export default function NuevaReunion() {
   };
   const montoPresencial = aMonto(ofrendaPresencial);
   const montoVirtual = aMonto(ofrendaVirtual);
+  const errorMonto = (n: number) => !Number.isFinite(n) || n < 0 ? "Usá un monto como 1500,50" : undefined;
   const ofrendaTotal =
     (Number.isFinite(montoPresencial) ? montoPresencial : 0) +
     (Number.isFinite(montoVirtual) ? montoVirtual : 0);
@@ -454,8 +462,7 @@ export default function NuevaReunion() {
           asistencias,
         });
       }
-      // Guardado: se vuelve directo. La reunión aparece en la pantalla de
-      // origen, que es la confirmación; el cartel con "OK" era un toque de más.
+      confirmarGuardado(editandoId ? "Cambios guardados" : "Reunión registrada");
       setTocado(false);
       dejarSalir();
       router.back();
@@ -654,6 +661,7 @@ export default function NuevaReunion() {
                 <Field
                   label="Presencial"
                   value={ofrendaPresencial}
+                  error={errorMonto(montoPresencial)}
                   onChangeText={(t) => {
                     setTocado(true);
                     setOfrendaPresencial(t);
@@ -667,6 +675,7 @@ export default function NuevaReunion() {
                 <Field
                   label="Virtual"
                   value={ofrendaVirtual}
+                  error={errorMonto(montoVirtual)}
                   onChangeText={(t) => {
                     setTocado(true);
                     setOfrendaVirtual(t);
@@ -728,9 +737,9 @@ export default function NuevaReunion() {
           >
             <View className="mb-2.5 flex-row items-center justify-between">
               <Label>Asistencia</Label>
-              <Muted className="text-gold">
-                {totalPresentes}/{roster.length} presentes
-              </Muted>
+              <Motion.View key={totalPresentes} entering={FadeIn.duration(140)} accessibilityLiveRegion="polite">
+                <Muted className="text-gold">{totalPresentes}/{roster.length} presentes</Muted>
+              </Motion.View>
             </View>
 
             {cargandoRoster ? (
@@ -817,13 +826,7 @@ export default function NuevaReunion() {
                             accessibilityState={{ checked: presente }}
                             className="flex-1 flex-row items-center gap-3 py-3 pl-3.5 active:opacity-70"
                           >
-                            <View
-                              className={`h-5 w-5 items-center justify-center rounded-md border-[1.5px] ${
-                                presente ? "border-navy bg-navy" : "border-ink-muted"
-                              }`}
-                            >
-                              {presente && <Ionicons name="checkmark" size={14} color="#fff" />}
-                            </View>
+                            <MarcaAsistencia presente={presente} nombre={f.nombre} />
                             <View className="flex-1">
                               <Body className="text-ink" numberOfLines={1}>
                                 {f.nombre} {f.apellido ?? ""}
