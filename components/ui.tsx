@@ -1,7 +1,8 @@
 import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
-import { PropsWithChildren, useEffect, useState } from "react";
+import { PropsWithChildren, Ref, useEffect, useState } from "react";
 import {
+  type TextInputInstance,
   ActivityIndicator,
   DimensionValue,
   Image,
@@ -316,9 +317,12 @@ type FieldProps = TextInputProps & {
   icon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
+  // React 19: `ref` llega como prop. Sirve para pasar el foco al campo
+  // siguiente desde `onSubmitEditing` (ver app/(auth)/login.tsx).
+  ref?: Ref<TextInputInstance>;
 };
 
-export function Field({ label, error, icon, rightIcon, onRightIconPress, className, style, ...props }: FieldProps) {
+export function Field({ label, error, icon, rightIcon, onRightIconPress, className, style, ref, ...props }: FieldProps) {
   const [focused, setFocused] = useState(false);
   const reducido = useReducedMotion();
   return (
@@ -333,6 +337,7 @@ export function Field({ label, error, icon, rightIcon, onRightIconPress, classNa
         ) : null}
         <TextInput
           {...props}
+          ref={ref}
           placeholderTextColor={colors.outline}
           onFocus={(e) => {
             setFocused(true);
