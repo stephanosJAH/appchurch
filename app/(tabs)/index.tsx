@@ -246,6 +246,7 @@ export default function Dashboard() {
       <Paneles index={tab === "inicio" ? 0 : 1} onIndexChange={onIndexChange} carruseles={carruseles}>
         {/* Panel "Inicio": feed */}
         <ScrollPortada
+          overScrollMode="never"
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
@@ -307,6 +308,7 @@ export default function Dashboard() {
 
             {/* Cumpleaños próximos de toda la congregación */}
             <CumplesSection
+              agrupados
               miembros={directorio}
               titulo="Cumpleaños"
               dentroDe={VENTANA_CUMPLES}
