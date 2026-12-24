@@ -1,9 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, View } from "react-native";
+import { ComponentRef, useEffect, useRef, useState } from "react";
+import { Alert, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useAuth } from "../../lib/auth";
+import { BotonFlotante } from "../../components/BotonFlotante";
+import { confirmarGuardado } from "../../components/Confirmacion";
+import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
 import { GrillaAsistencia } from "../../components/GrillaAsistencia";
+import { SeccionDesplegable } from "../../components/SeccionDesplegable";
 import { BuscadorPersonas } from "../../components/SelectorPersonas";
 import {
   Button,
@@ -11,7 +17,10 @@ import {
   Field,
   KeyboardScrollView,
   Label,
+  LinkAction,
   Muted,
+  Skeleton,
+  Title,
 } from "../../components/ui";
 import { diasHastaCumple, etiquetaCumple } from "../../lib/date";
 import { colors } from "../../lib/theme";
@@ -29,7 +38,7 @@ import { useReunionesConAsistencia } from "../../lib/queries/reuniones";
 // Roster completo de un discipulado: quién viene a las reuniones, alta
 // (buscando primero en el padrón) y baja. Se llega desde el resumen del grupo
 // (discipulado/[id]), con `agregar=1` cuando se tocó "Agregar" para abrir
-// directo el buscador.
+// directo el buscador. El alta se abre solo con el botón flotante.
 export default function DiscipulosDelGrupo() {
   const { id, agregar: abrirAgregar } = useLocalSearchParams<{ id: string; agregar?: string }>();
   const router = useRouter();
@@ -39,7 +48,12 @@ export default function DiscipulosDelGrupo() {
   const { data: discipulado } = useDiscipulado(discipuladoId);
   // Puede gestionar el grupo el admin o el discipulador a cargo del mismo.
   const canManage = isAdmin || (!!profile && profile.id === discipulado?.discipulador_id);
-  const { data: participaciones = [] } = useParticipaciones(discipuladoId);
+  const {
+    data: participaciones = [],
+    isPending: cargandoRoster,
+    isError: errorRoster,
+    refetch: refetchRoster,
+  } = useParticipaciones(discipuladoId);
   const { data: reuniones = [] } = useReunionesConAsistencia(discipuladoId);
   const agregar = useAgregarDiscipuloNuevo(discipuladoId);
   const sumar = useAgregarParticipacion(discipuladoId);
@@ -59,6 +73,7 @@ export default function DiscipulosDelGrupo() {
           style: "destructive",
           onPress: () =>
             desasociar.mutate(participacionId, {
+              onSuccess: () => confirmarGuardado("Quitado del grupo"),
               onError: (e: any) =>
                 Alert.alert("Error", e.message ?? "No se pudo quitar del discipulado."),
             }),
@@ -77,6 +92,7 @@ export default function DiscipulosDelGrupo() {
   const [apellido, setApellido] = useState("");
   const [sexo, setSexo] = useState<Sexo>("M");
   const [nombreTocado, setNombreTocado] = useState(false);
+  const [errorNombre, setErrorNombre] = useState<string | undefined>();
 
   const {
     data: candidatos = [],
@@ -113,6 +129,7 @@ export default function DiscipulosDelGrupo() {
     setApellido("");
     setSexo("M");
     setNombreTocado(false);
+    setErrorNombre(undefined);
   };
 
   // Ya está en el padrón: solo se suma la participación, la ficha no se toca.
@@ -120,6 +137,7 @@ export default function DiscipulosDelGrupo() {
     try {
       await sumar.mutateAsync(miembroId);
       cerrarAgregar();
+      confirmarGuardado("Discípulo sumado al grupo");
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "No se pudo sumar a esta persona.");
     }
@@ -127,33 +145,56 @@ export default function DiscipulosDelGrupo() {
 
   const onAgregar = async () => {
     if (!nombre.trim()) {
-      Alert.alert("Falta el nombre", "Ingresá al menos el nombre.");
+      setErrorNombre("Ingresá al menos el nombre.");
       return;
     }
     try {
       await agregar.mutateAsync({ nombre: nombre.trim(), apellido: apellido.trim() || null, sexo });
       cerrarAgregar();
+      confirmarGuardado("Discípulo agregado");
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "No se pudo agregar el discípulo.");
     }
   };
 
-  return (
-    <KeyboardScrollView>
-      <View className="mb-2 flex-row items-center justify-between">
-        <Label>Discípulos ({participaciones.length})</Label>
-        {canManage && (
-          <Button
-            title={showForm ? "Cancelar" : "+ Agregar"}
-            variant="ghost"
-            size="sm"
-            onPress={() => (showForm ? cerrarAgregar() : setShowForm(true))}
-          />
-        )}
-      </View>
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const conBoton = canManage && !showForm;
+  // El alta se arma arriba de todo: si se abre con la lista desplazada, se
+  // vuelve arriba para que el buscador quede a la vista.
+  const abrirAlta = () => {
+    setShowForm(true);
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  };
+  const silueta = (
+    <Card className="px-3.5 py-4">
+      <Skeleton width="40%" height={18} />
+      <Skeleton width="30%" height={11} style={{ marginTop: 8, marginBottom: 16 }} />
+      {[0, 1, 2, 3].map((i) => (
+        <View key={i} className="flex-row items-center gap-3 py-2.5">
+          <Skeleton width={36} height={36} radius={18} />
+          <Skeleton width="45%" height={13} />
+        </View>
+      ))}
+    </Card>
+  );
 
+  return (
+    <View className="flex-1">
+    <KeyboardScrollView
+      ref={scroll}
+      contentContainerStyle={{ paddingTop: 20, paddingBottom: insets.bottom + (conBoton ? 96 : 32) }}
+    >
       {canManage && showForm && (
-        <View className="mb-3">
+        <Animated.View
+          entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}
+          style={{ marginBottom: 24 }}
+        >
+          <View className="mb-3 flex-row items-end justify-between px-1">
+            <Title style={{ fontSize: 18, lineHeight: 24 }}>Agregar discípulo</Title>
+            <LinkAction title="Cancelar" onPress={cerrarAgregar} />
+          </View>
           <BuscadorPersonas
             busqueda={busqueda}
             onBusqueda={(t) => {
@@ -191,7 +232,7 @@ export default function DiscipulosDelGrupo() {
               </View>
             )}
 
-            {mostrarAlta && (
+            <SeccionDesplegable abierta={mostrarAlta}>
               <Card>
                 <Muted className="mb-3">Se crea una ficha nueva en el padrón:</Muted>
                 <Field
@@ -200,9 +241,11 @@ export default function DiscipulosDelGrupo() {
                   onChangeText={(t) => {
                     setNombreTocado(true);
                     setNombre(t);
+                    if (t.trim()) setErrorNombre(undefined);
                   }}
                   placeholder="Nombre"
                   autoCapitalize="words"
+                  error={errorNombre}
                 />
                 <Field
                   label="Apellido"
@@ -215,24 +258,46 @@ export default function DiscipulosDelGrupo() {
                   autoCapitalize="words"
                 />
                 <Label className="mb-1.5">Sexo</Label>
-                <View className="mb-4 flex-row gap-2">
+                <View className="mb-4 flex-row gap-2" accessibilityRole="radiogroup">
                   {(["M", "F"] as Sexo[]).map((s) => (
                     <View key={s} className="flex-1">
-                      <Button title={s === "M" ? "Masculino" : "Femenino"} variant={sexo === s ? "primary" : "outline"} size="sm" onPress={() => setSexo(s)} />
+                      <Button
+                        title={s === "M" ? "Masculino" : "Femenino"}
+                        variant={sexo === s ? "primary" : "outline"}
+                        size="sm"
+                        onPress={() => setSexo(s)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: sexo === s }}
+                      />
                     </View>
                   ))}
                 </View>
                 <Button title="Guardar discípulo" onPress={onAgregar} loading={agregar.isPending} />
               </Card>
-            )}
+            </SeccionDesplegable>
           </BuscadorPersonas>
-        </View>
+        </Animated.View>
       )}
 
-      {participaciones.length === 0 ? (
-        <Card>
-          <Muted>Todavía no hay discípulos en este grupo.</Muted>
-        </Card>
+      <View className="mb-2 px-1">
+        <Label>Discípulos · {participaciones.length}</Label>
+      </View>
+
+      {cargandoRoster ? (
+        silueta
+      ) : errorRoster && participaciones.length === 0 ? (
+        <ErrorCarga reintentar={() => void refetchRoster()} />
+      ) : participaciones.length === 0 ? (
+        <EstadoVacio
+          icono="people-outline"
+          titulo="Todavía no hay discípulos"
+          detalle={
+            canManage
+              ? "Sumá a quienes vienen al grupo para registrar su asistencia en cada reunión."
+              : "Cuando se sumen personas al grupo, vas a ver acá su asistencia."
+          }
+          accion={canManage && !showForm ? { texto: "Agregar discípulo", ejecutar: abrirAlta } : undefined}
+        />
       ) : (
         <GrillaAsistencia
           reuniones={reuniones}
@@ -266,5 +331,9 @@ export default function DiscipulosDelGrupo() {
         />
       )}
     </KeyboardScrollView>
+    {conBoton && (
+      <BotonFlotante etiqueta="Agregar discípulo" icono="person-add-outline" onPress={abrirAlta} />
+    )}
+    </View>
   );
 }

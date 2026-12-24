@@ -2,7 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from "react-native";
+import { Alert, Platform, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { confirmarGuardado } from "../components/Confirmacion";
+import { ErrorCarga, EstadoVacio } from "../components/EstadoVacio";
+import { Pulsable, pulsoSeleccion } from "../components/Movimiento";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { RichTextView } from "../components/RichTextView";
 import { OpcionAudiencia, SelectorAlcance } from "../components/SelectorAlcance";
@@ -14,6 +18,7 @@ import {
   KeyboardScrollView,
   Label,
   Muted,
+  Skeleton,
   SwitchField,
   Title,
 } from "../components/ui";
@@ -59,19 +64,27 @@ function puedeEditar(a: Anuncio, isAdmin: boolean, ministeriosQueLidero: string[
   return !!a.ministerio_id && ministeriosQueLidero.includes(a.ministerio_id);
 }
 
-// Sin tarjeta, separados por una línea fina; ícono de contorno en el color de
-// su tipo, y la etiqueta en gris salvo el urgente (`tintaListado`). Las mismas
-// reglas que la fila del feed (components/AnuncioFila.tsx).
+// Bajas y reordenamientos de la lista (guía visual: «Bajas y eliminaciones»).
+const salida = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
+const reacomodo = LinearTransition.duration(190).reduceMotion(ReduceMotion.System);
+const entrada = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
+// Filas dentro de una sola superficie blanca, separadas por una línea fina;
+// ícono de contorno en el color de su tipo, y la etiqueta en gris salvo el
+// urgente (`tintaListado`). Las mismas reglas que la fila del feed
+// (components/AnuncioFila.tsx).
 function AnuncioItem({
   a,
   ultimo,
   editable,
+  borrando,
   onEditar,
   onBorrar,
 }: {
   a: Anuncio;
   ultimo: boolean;
   editable: boolean;
+  borrando: boolean;
   onEditar: () => void;
   onBorrar: () => void;
 }) {
@@ -82,8 +95,11 @@ function AnuncioItem({
     (a.ministerio_nombre ?? "Toda la iglesia") + (a.audiencia === "lideres" ? ", solo líderes" : "");
   return (
     <View
-      className="flex-row items-start gap-3.5 py-4"
-      style={ultimo ? undefined : { borderBottomWidth: 1, borderBottomColor: colors.hairline }}
+      className="flex-row items-start gap-3.5 px-4 py-4"
+      style={[
+        ultimo ? undefined : { borderBottomWidth: 1, borderBottomColor: colors.hairline },
+        borrando ? { opacity: 0.5 } : undefined,
+      ]}
     >
       <Ionicons name={tipo.iconoLinea} size={20} color={tipo.tinta} style={{ marginTop: 3 }} />
       <View className="flex-1">
@@ -92,13 +108,29 @@ function AnuncioItem({
             {a.titulo}
           </Title>
           {editable && (
-            <View className="flex-row gap-3 pt-0.5">
-              <Pressable onPress={onEditar} hitSlop={8} className="active:opacity-60">
+            <View className="flex-row gap-1">
+              <Pulsable
+                tipo="boton"
+                onPress={onEditar}
+                disabled={borrando}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Editar «${a.titulo}»`}
+                className="h-8 w-8 items-center justify-center rounded-full"
+              >
                 <Ionicons name="create-outline" size={18} color={colors.outline} />
-              </Pressable>
-              <Pressable onPress={onBorrar} hitSlop={8} className="active:opacity-60">
+              </Pulsable>
+              <Pulsable
+                tipo="boton"
+                onPress={onBorrar}
+                disabled={borrando}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Borrar «${a.titulo}»`}
+                className="h-8 w-8 items-center justify-center rounded-full"
+              >
                 <Ionicons name="trash-outline" size={18} color={colors.outline} />
-              </Pressable>
+              </Pulsable>
             </View>
           )}
         </View>
@@ -131,7 +163,7 @@ export default function Anuncios() {
   }>();
   const [filtro, setFiltro] = useState<string | null>(filtroParam ? String(filtroParam) : null);
   const { profile, session, isAdmin } = useAuth();
-  const { data: anuncios = [], isLoading } = useAnuncios();
+  const { data: anuncios = [], isLoading, isError, refetch } = useAnuncios();
   const { data: mios = [] } = useMisMinisterios();
   // El admin publica en cualquier ministerio activo, lo lidere o no.
   const { data: todosLosMinisterios = [] } = useMinisterios();
@@ -189,6 +221,8 @@ export default function Anuncios() {
   // Si la fecha la eligió (o la quitó) quien publica, ya no se recalcula al
   // cambiar de ministerio.
   const venceTocado = useRef(false);
+  // Errores de validación, junto a su campo (no en un diálogo).
+  const [errores, setErrores] = useState<{ titulo?: string; cuerpo?: string }>({});
 
   // Vencimiento por defecto de un anuncio nuevo: hasta la próxima reunión del
   // ministerio elegido. El general, o un ministerio sin día cargado, arranca
@@ -221,6 +255,7 @@ export default function Anuncios() {
     setFijado(false);
     setVence(null);
     venceTocado.current = false;
+    setErrores({});
     setAlcance(alcances[0]?.id ?? null);
   };
 
@@ -234,17 +269,17 @@ export default function Anuncios() {
     setCuerpo(a.cuerpo);
     setFijado(a.fijado);
     setVence(a.vence_el);
+    setErrores({});
   };
 
   const guardar = async () => {
-    if (!titulo.trim()) {
-      Alert.alert("Falta el título", "Ponele un título al anuncio.");
-      return;
-    }
-    if (!cuerpo.trim()) {
-      Alert.alert("Falta el mensaje", "Escribí lo que querés avisar.");
-      return;
-    }
+    const faltan = {
+      titulo: titulo.trim() ? undefined : "Ponele un título al anuncio.",
+      cuerpo: cuerpo.trim() ? undefined : "Escribí lo que querés avisar.",
+    };
+    setErrores(faltan);
+    if (faltan.titulo || faltan.cuerpo) return;
+    const eraEdicion = !!editando;
     try {
       await upsert.mutateAsync({
         ...(editando ? { id: editando.id } : {}),
@@ -258,6 +293,7 @@ export default function Anuncios() {
         vence_el: vence,
       });
       limpiar();
+      confirmarGuardado(eraEdicion ? "Cambios guardados" : "Anuncio publicado");
     } catch (e: any) {
       Alert.alert("Error", e.message ?? "No se pudo publicar el anuncio.");
     }
@@ -271,6 +307,7 @@ export default function Anuncios() {
         style: "destructive",
         onPress: () =>
           borrar.mutate(a.id, {
+            onSuccess: () => confirmarGuardado("Anuncio borrado"),
             onError: (e: any) =>
               Alert.alert("Error", e.message ?? "No se pudo borrar el anuncio."),
           }),
@@ -279,7 +316,7 @@ export default function Anuncios() {
   };
 
   return (
-    <KeyboardScrollView>
+    <KeyboardScrollView contentContainerStyle={{ paddingTop: 20 }}>
       <Stack.Screen options={{ title: "Anuncios" }} />
 
       {/* {puedePublicar && !componiendo && (
@@ -296,8 +333,13 @@ export default function Anuncios() {
       )} */}
 
       {componiendo && (
-        <Card className="mb-5">
-          <Label className="mb-2">{editando ? "Editar anuncio" : "Nuevo anuncio"}</Label>
+        <Animated.View entering={entrada} exiting={salida} style={{ marginBottom: 28 }}>
+        <View className="mb-3 px-1">
+          <Title style={{ fontSize: 18, lineHeight: 24 }}>
+            {editando ? "Editar anuncio" : "Nuevo anuncio"}
+          </Title>
+        </View>
+        <Card>
 
           {/* Dentro del ministerio elegido: a todos o solo a los líderes. El
               anuncio "solo líderes" el participante no lo ve ni le suma al
@@ -320,12 +362,17 @@ export default function Anuncios() {
               const cfg = TIPOS_ANUNCIO[t];
               const on = tipo === t;
               return (
-                <Pressable
+                <Pulsable
                   key={t}
-                  onPress={() => setTipo(t)}
+                  tipo="boton"
+                  onPress={() => {
+                    if (on) return;
+                    pulsoSeleccion();
+                    setTipo(t);
+                  }}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
-                  className="flex-row items-center gap-1.5 rounded-full px-3 py-1.5 active:opacity-80"
+                  className="flex-row items-center gap-1.5 rounded-full px-3 py-1.5"
                   style={{ backgroundColor: on ? cfg.tinta : cfg.fondo }}
                 >
                   <Ionicons name={cfg.icono} size={15} color={on ? "#fff" : cfg.tinta} />
@@ -335,7 +382,7 @@ export default function Anuncios() {
                   >
                     {cfg.etiqueta}
                   </Text>
-                </Pressable>
+                </Pulsable>
               );
             })}
           </View>
@@ -343,16 +390,33 @@ export default function Anuncios() {
           <Field
             label="Título"
             value={titulo}
-            onChangeText={setTitulo}
+            onChangeText={(t) => {
+              setTitulo(t);
+              if (t.trim()) setErrores((e) => ({ ...e, titulo: undefined }));
+            }}
             placeholder="Ej. Cambio de horario del ensayo"
+            error={errores.titulo}
           />
 
           <RichTextEditor
             label="Mensaje"
             valor={cuerpo}
-            onChange={setCuerpo}
+            onChange={(t) => {
+              setCuerpo(t);
+              if (t.trim()) setErrores((e) => ({ ...e, cuerpo: undefined }));
+            }}
             placeholder="Lo que querés avisar…"
           />
+          {errores.cuerpo ? (
+            <Animated.View
+              entering={FadeIn.duration(160)}
+              exiting={FadeOut.duration(100)}
+              accessibilityLiveRegion="polite"
+              style={{ marginTop: -8, marginBottom: 16 }}
+            >
+              <Muted className="text-danger">{errores.cuerpo}</Muted>
+            </Animated.View>
+          ) : null}
 
           <SwitchField
             label="Fijar arriba"
@@ -363,15 +427,18 @@ export default function Anuncios() {
 
           <Label className="mb-1.5">Vence el (opcional)</Label>
           <View className="mb-4 flex-row items-center gap-2">
-            <Pressable
+            <Pulsable
+              tipo="boton"
               onPress={() => setShowPicker(true)}
-              className="flex-1 flex-row items-center justify-between rounded-lg border border-black/10 bg-surface px-4 py-3.5 active:opacity-70"
+              accessibilityRole="button"
+              accessibilityLabel={`Vence el: ${vence ? fechaLabel(vence) : "sin vencimiento"}`}
+              className="flex-1 flex-row items-center justify-between rounded-2xl border border-black/10 bg-surface px-4 py-3.5"
             >
               <Body className="capitalize text-ink">
                 {vence ? fechaLabel(vence) : "Sin vencimiento"}
               </Body>
               <Ionicons name="calendar-outline" size={18} color={colors.outline} />
-            </Pressable>
+            </Pulsable>
             {vence ? (
               <Button
                 title="Quitar"
@@ -420,48 +487,83 @@ export default function Anuncios() {
             </View>
           </View>
         </Card>
+        </Animated.View>
       )}
 
-      <Label className="mb-2">Anuncios ({lista.length})</Label>
+      <View className="mb-2 px-1">
+        <Label>Anuncios · {lista.length}</Label>
+      </View>
 
       {filtro && (
         <View className="mb-3 flex-row items-center justify-between gap-3 rounded-lg bg-surface-low px-3.5 py-2.5">
           <Muted className="flex-1" numberOfLines={1}>
             Solo de {filtroNombre ? `«${filtroNombre}»` : "este ministerio"}
           </Muted>
-          <Pressable onPress={() => setFiltro(null)} hitSlop={8} className="active:opacity-60">
-            <Text style={{ fontFamily: fonts.sansSemibold }} className="text-[13px] text-navy underline">
+          <Pulsable
+            tipo="boton"
+            onPress={() => setFiltro(null)}
+            hitSlop={8}
+            accessibilityRole="button"
+            className="flex-row items-center gap-1"
+          >
+            <Text style={{ fontFamily: fonts.sansSemibold }} className="text-[13px] text-navy">
               Ver todos
             </Text>
-          </Pressable>
+            <Ionicons name="close" size={14} color={colors.primary} />
+          </Pulsable>
         </View>
       )}
 
       {isLoading ? (
-        <View className="items-center py-6">
-          <ActivityIndicator color={colors.primary} />
-        </View>
-      ) : lista.length === 0 ? (
-        <Card>
-          <Muted>
-            {filtro
-              ? "Este ministerio no tiene anuncios vigentes."
-              : "No hay anuncios por ahora. Acá van a aparecer los avisos de la iglesia y los de los ministerios donde participás."}
-          </Muted>
-        </Card>
-      ) : (
-        <View>
-          {lista.map((a, i) => (
-            <AnuncioItem
-              key={a.id}
-              a={a}
-              ultimo={i === lista.length - 1}
-              editable={puedeEditar(a, isAdmin, ministeriosQueLidero)}
-              onEditar={() => abrirEdicion(a)}
-              onBorrar={() => confirmarBorrado(a)}
-            />
+        <Card className="p-0">
+          {[0, 1, 2].map((i) => (
+            <View
+              key={i}
+              className="flex-row items-start gap-3.5 px-4 py-4"
+              style={i < 2 ? { borderBottomWidth: 1, borderBottomColor: colors.hairline } : undefined}
+            >
+              <Skeleton width={20} height={20} radius={10} />
+              <View className="flex-1">
+                <Skeleton width="65%" height={18} />
+                <Skeleton width="95%" height={12} style={{ marginTop: 10 }} />
+                <Skeleton width="80%" height={12} style={{ marginTop: 6 }} />
+                <Skeleton width="50%" height={11} style={{ marginTop: 12 }} />
+              </View>
+            </View>
           ))}
-        </View>
+        </Card>
+      ) : isError && anuncios.length === 0 ? (
+        <ErrorCarga reintentar={() => void refetch()} />
+      ) : lista.length === 0 ? (
+        filtro ? (
+          <EstadoVacio
+            icono="megaphone-outline"
+            titulo="Sin anuncios vigentes"
+            detalle={`${filtroNombre ? `«${filtroNombre}»` : "Este ministerio"} no tiene anuncios por ahora.`}
+            accion={{ texto: "Ver todos los anuncios", ejecutar: () => setFiltro(null) }}
+          />
+        ) : (
+          <EstadoVacio
+            icono="megaphone-outline"
+            titulo="No hay anuncios por ahora"
+            detalle="Acá van a aparecer los avisos de la iglesia y los de los ministerios donde participás."
+          />
+        )
+      ) : (
+        <Card className="overflow-hidden p-0">
+          {lista.map((a, i) => (
+            <Animated.View key={a.id} exiting={salida} layout={reacomodo}>
+              <AnuncioItem
+                a={a}
+                ultimo={i === lista.length - 1}
+                editable={puedeEditar(a, isAdmin, ministeriosQueLidero)}
+                borrando={borrar.isPending && borrar.variables === a.id}
+                onEditar={() => abrirEdicion(a)}
+                onBorrar={() => confirmarBorrado(a)}
+              />
+            </Animated.View>
+          ))}
+        </Card>
       )}
 
       {profile && !puedePublicar ? (

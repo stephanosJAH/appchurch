@@ -1,7 +1,20 @@
-import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeOut,
+  LinearTransition,
+  ReduceMotion,
+  ZoomIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
-import { ReactNode } from "react";
-import { Pressable, StyleProp, Text, View, ViewStyle } from "react-native";
+import { ReactNode, useEffect, useRef } from "react";
+import { StyleProp, Text, View, ViewStyle } from "react-native";
+import { useConteo } from "./Cifra";
+import { Pulsable } from "./Movimiento";
 import { Card, Label, Muted, Title } from "./ui";
 import {
   EstadoAsistencia,
@@ -42,6 +55,68 @@ function Punto({ estado }: { estado: EstadoAsistencia }) {
   return <View className="h-0.5 w-2 rounded-full bg-line" />;
 }
 
+// Movimiento de la primera aparición: los puntos se encienden columna por
+// columna (de la reunión más vieja a la más nueva) con un leve escalonado por
+// fila, y la barra de cada porcentaje crece en sincronía. Al refrescar datos
+// los valores cambian directo (guía visual, «Cifras»). Tope de filas
+// escalonadas para que un roster largo no tarde en completarse.
+const PASO_COLUMNA = 70;
+const PASO_FILA = 30;
+const FILAS_ESCALONADAS = 8;
+const DURACION_BARRA = 520;
+
+function retrasoFila(fila: number) {
+  return Math.min(fila, FILAS_ESCALONADAS) * PASO_FILA;
+}
+
+function PuntoAnimado({ estado, retraso }: { estado: EstadoAsistencia; retraso: number }) {
+  return (
+    <Animated.View
+      entering={ZoomIn.delay(retraso).duration(200).reduceMotion(ReduceMotion.System)}
+    >
+      <Punto estado={estado} />
+    </Animated.View>
+  );
+}
+
+// Porcentaje de una persona con su barra dorada. La barra crece una sola vez,
+// al montar; después sigue al valor sin animar.
+function PorcentajeFila({ pct, retraso }: { pct: number | null; retraso: number }) {
+  const reducido = useReducedMotion();
+  const ancho = useSharedValue(reducido ? pct ?? 0 : 0);
+  const animado = useRef(false);
+  useEffect(() => {
+    if (pct == null) return;
+    if (animado.current || reducido) {
+      ancho.value = pct;
+      return;
+    }
+    animado.current = true;
+    ancho.value = withDelay(
+      retraso,
+      withTiming(pct, { duration: DURACION_BARRA, easing: Easing.out(Easing.cubic) })
+    );
+  }, [pct, reducido, retraso, ancho]);
+  const estilo = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(100, ancho.value))}%` }));
+
+  return (
+    <View className={`${ANCHO_PORCENTAJE} items-end`}>
+      <Text style={{ fontFamily: fonts.sansSemibold }} className="text-right text-[13px] text-ink">
+        {pct != null ? `${pct}%` : "—"}
+      </Text>
+      {pct != null && (
+        <View
+          style={{ width: 28, height: 3, borderRadius: 2, marginTop: 2, backgroundColor: colors.surfaceContainerHigh }}
+        >
+          <Animated.View
+            style={[{ height: 3, borderRadius: 2, backgroundColor: colors.tertiary }, estilo]}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Leyenda({ estado, texto }: { estado: EstadoAsistencia; texto: string }) {
   return (
     <View className="flex-row items-center gap-1.5">
@@ -80,6 +155,8 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
   // (`reuniones` llega al revés), para que se lean de izquierda a derecha.
   const columnas = [...reuniones.slice(0, REUNIONES_A_LA_VISTA)].reverse();
   const promedio = porcentajePresentes(columnas);
+  const reducido = useReducedMotion();
+  const promedioVisible = useConteo(promedio, !reducido);
   const espacioAccion = onQuitar ? <View className={ANCHO_ACCION} /> : null;
 
   return (
@@ -96,10 +173,11 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
         {promedio != null && (
           <View className="items-end">
             <Text
+              accessibilityLabel={`${promedio}% promedio`}
               style={{ fontFamily: fonts.serifBold, fontSize: 22, lineHeight: 26 }}
               className="text-navy"
             >
-              {promedio}%
+              {promedioVisible}%
             </Text>
             <Text style={{ fontFamily: fonts.sans }} className="text-xs text-ink-muted">
               promedio
@@ -125,7 +203,7 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
         </View>
       )}
 
-      {filas.map((f) => {
+      {filas.map((f, fila) => {
         const nombreCompleto = `${f.nombre ?? ""} ${f.apellido ?? ""}`.trim() || "Sin nombre";
         const faltas = faltasSeguidas(reuniones, f.miembroId);
         const pct = porcentajePresentes(columnas, f.miembroId);
@@ -156,18 +234,19 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
                 </Text>
               )}
             </View>
-            {columnas.map((r) => (
+            {columnas.map((r, col) => (
               <View key={r.id} className={`${ANCHO_COLUMNA} items-center`}>
-                <Punto estado={estadoEn(r, f.miembroId)} />
+                <PuntoAnimado
+                  estado={estadoEn(r, f.miembroId)}
+                  retraso={col * PASO_COLUMNA + retrasoFila(fila)}
+                />
               </View>
             ))}
             {columnas.length > 0 && (
-              <Text
-                style={{ fontFamily: fonts.sansSemibold }}
-                className={`${ANCHO_PORCENTAJE} text-right text-[13px] text-ink`}
-              >
-                {pct != null ? `${pct}%` : "—"}
-              </Text>
+              <PorcentajeFila
+                pct={pct}
+                retraso={(columnas.length - 1) * PASO_COLUMNA + retrasoFila(fila)}
+              />
             )}
           </>
         );
@@ -186,29 +265,30 @@ export function GrillaAsistencia({ reuniones, filas, encabezado, onPress, onQuit
             style={{ minHeight: 46, flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: "rgba(0,0,0,0.05)" }}
           >
             {onPress ? (
-              <Pressable
+              <Pulsable
                 onPress={() => onPress(f)}
                 accessibilityRole="button"
                 accessibilityLabel={etiqueta}
-                className="flex-1 flex-row items-center py-2 active:opacity-60"
+                className="flex-1 flex-row items-center py-2"
               >
                 {contenido}
-              </Pressable>
+              </Pulsable>
             ) : (
               <View accessible accessibilityLabel={etiqueta} className="flex-1 flex-row items-center py-2">
                 {contenido}
               </View>
             )}
             {onQuitar && (
-              <Pressable
+              <Pulsable
+                tipo="boton"
                 onPress={() => onQuitar(f)}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={`Quitar a ${nombreCompleto}`}
-                className={`${ANCHO_ACCION} items-end active:opacity-60`}
+                className={`${ANCHO_ACCION} items-end`}
               >
                 <Ionicons name="close-circle-outline" size={20} color={colors.onSurfaceVariant} />
-              </Pressable>
+              </Pulsable>
             )}
           </Animated.View>
         );

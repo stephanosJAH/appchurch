@@ -1,6 +1,6 @@
 import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
-import { PropsWithChildren, Ref, useEffect, useState } from "react";
+import { ComponentRef, PropsWithChildren, Ref, useEffect, useState } from "react";
 import {
   type TextInputInstance,
   ActivityIndicator,
@@ -146,8 +146,13 @@ export function KeyboardScrollView({
   children,
   className,
   contentContainerStyle,
+  ref,
   ...props
-}: PropsWithChildren<ScrollViewProps> & { className?: string }) {
+}: PropsWithChildren<ScrollViewProps> & {
+  className?: string;
+  // React 19: `ref` llega como prop. Sirve para volver arriba (scrollTo).
+  ref?: Ref<ComponentRef<typeof ScrollView>>;
+}) {
   const insets = useSafeAreaInsets();
   return (
     // iOS: automaticallyAdjustKeyboardInsets alcanza. Android: ese prop es no-op,
@@ -158,6 +163,7 @@ export function KeyboardScrollView({
     >
       <FondoDegradado />
       <ScrollView
+        ref={ref}
         className={`flex-1 ${className ?? ""}`}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
