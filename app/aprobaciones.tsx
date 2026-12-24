@@ -1,17 +1,33 @@
-import { confirmarGuardado } from "../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useState } from "react";
-import { Alert, FlatList, Platform, Pressable, View } from "react-native";
-import { Avatar, Body, Button, Card, Field, KeyboardScrollView, Label, Muted, Screen } from "../components/ui";
-import { dateToFecha, fechaLabel, fechaToDate } from "../lib/date";
+import { useEffect, useState } from "react";
+import { Alert, BackHandler, Platform, ScrollView, Text, View } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { confirmarGuardado } from "../components/Confirmacion";
+import { ErrorCarga, EstadoVacio } from "../components/EstadoVacio";
+import { Pulsable } from "../components/Movimiento";
+import {
+  Avatar,
+  Body,
+  Button,
+  Card,
+  Field,
+  KeyboardScrollView,
+  Label,
+  Muted,
+  Screen,
+  Skeleton,
+  Title,
+} from "../components/ui";
+import { dateToFecha, fechaLabel, fechaToDate, formatFechaCorta } from "../lib/date";
 import {
   CandidatoMiembro,
   useCandidatosParaPerfil,
   usePendientes,
   useResolverIdentidad,
 } from "../lib/queries/profiles";
-import { colors } from "../lib/theme";
+import { cardShadow, colors, fonts } from "../lib/theme";
 import { Profile, Sexo } from "../lib/types";
 
 // Aprobación de cuentas pendientes. Accesible para obreros y admins (RLS).
@@ -23,62 +39,153 @@ import { Profile, Sexo } from "../lib/types";
 // persona autoeditaba sus datos (app/mis-datos.tsx). Acá el obrero, que conoce a la
 // persona, la enlaza a su ficha existente o carga una nueva — nunca hay un
 // camino para habilitar sin resolver quién es.
+
+const entrada = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
+// Los pasos (lista → candidatos → ficha nueva) viven en la misma ruta: el botón
+// atrás de Android vuelve al paso anterior en vez de salir de la pantalla.
+function useVolverConAtras(volver: () => void) {
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      volver();
+      return true;
+    });
+    return () => sub.remove();
+  }, [volver]);
+}
+
+function Volver({ texto, onPress }: { texto: string; onPress: () => void }) {
+  return (
+    <Pulsable
+      tipo="boton"
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      className="mb-4 flex-row items-center gap-1 self-start py-1"
+    >
+      <Ionicons name="chevron-back" size={18} color={colors.primary} />
+      <Text style={{ fontFamily: fonts.sansSemibold, fontSize: 14, color: colors.primary }}>{texto}</Text>
+    </Pulsable>
+  );
+}
+
+// Filas fantasma dentro de una superficie, como el listado real.
+function FilasCargando({ cantidad = 3 }: { cantidad?: number }) {
+  return (
+    <Card className="px-4 py-0">
+      {Array.from({ length: cantidad }, (_, i) => (
+        <View
+          key={i}
+          className="flex-row items-center gap-3 py-3.5"
+          style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.hairline } : undefined}
+        >
+          <Skeleton width={42} height={42} radius={21} />
+          <View className="flex-1">
+            <Skeleton width="55%" height={13} />
+            <Skeleton width="35%" height={11} style={{ marginTop: 8 }} />
+          </View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+// Encabezado de la cuenta que se está resolviendo, compartido por los dos pasos.
+function CuentaPendiente({ profile }: { profile: Profile }) {
+  return (
+    <Card className="flex-row items-center gap-3" style={cardShadow}>
+      <Avatar name={profile.nombre_completo} size={48} tone="gold" />
+      <View className="flex-1">
+        <Title numberOfLines={1} style={{ fontSize: 18, lineHeight: 24 }}>
+          {profile.nombre_completo ?? "Sin nombre"}
+        </Title>
+        <Muted numberOfLines={1}>
+          {profile.username ? `@${profile.username}` : "Sin usuario"} · se registró el{" "}
+          {formatFechaCorta(profile.created_at.slice(0, 10))}
+        </Muted>
+      </View>
+    </Card>
+  );
+}
+
 export default function Aprobaciones() {
-  const { data: pendientes = [], isLoading } = usePendientes();
+  const insets = useSafeAreaInsets();
+  const { data: pendientes = [], isPending, isError, refetch } = usePendientes();
   const [resolviendo, setResolviendo] = useState<Profile | null>(null);
 
   if (resolviendo) {
     return <ResolverIdentidad profile={resolviendo} onVolver={() => setResolviendo(null)} />;
   }
 
-  const renderItem = ({ item: p }: { item: Profile }) => (
-    <Pressable onPress={() => setResolviendo(p)} className="mb-2.5 active:opacity-80">
-      <Card className="flex-row items-center gap-3">
-        <Avatar name={p.nombre_completo} size={42} />
-        <View className="flex-1">
-          <Body className="text-ink" numberOfLines={1}>
-            {p.nombre_completo ?? "Sin nombre"}
-          </Body>
-          <View className="mt-0.5 flex-row items-center gap-1">
-            <Ionicons name="at-outline" size={13} color={colors.outline} />
-            <Muted>{p.username ?? "sin usuario"}</Muted>
-          </View>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.outline} />
-      </Card>
-    </Pressable>
-  );
-
   return (
     <Screen>
-      <FlatList
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        data={pendientes}
-        keyExtractor={(p) => p.id}
-        renderItem={renderItem}
-        ListHeaderComponent={
-          <View className="mb-3">
-            <Label className="mb-1">Cuentas pendientes ({pendientes.length})</Label>
-            <Muted>Tocá una cuenta para identificar a la persona y habilitarla.</Muted>
-          </View>
-        }
-        ListEmptyComponent={
-          !isLoading ? (
-            <Card>
-              <Muted>No hay cuentas esperando aprobación.</Muted>
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: insets.bottom + 32 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="mb-2 px-1">
+          <Label>Cuentas pendientes{isPending ? "" : ` · ${pendientes.length}`}</Label>
+        </View>
+
+        {isPending ? (
+          <FilasCargando />
+        ) : isError && pendientes.length === 0 ? (
+          <ErrorCarga reintentar={() => void refetch()} />
+        ) : pendientes.length === 0 ? (
+          <EstadoVacio
+            icono="checkmark-done-outline"
+            titulo="No hay cuentas esperando"
+            detalle="Cuando alguien se registre, vas a poder identificarlo y habilitarlo desde acá."
+          />
+        ) : (
+          <>
+            <Muted className="mb-3 px-1">
+              Tocá una cuenta para identificar a la persona y habilitarla.
+            </Muted>
+            <Card className="px-4 py-0">
+              {pendientes.map((p, i) => (
+                <Pulsable
+                  key={p.id}
+                  onPress={() => setResolviendo(p)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.nombre_completo ?? "Sin nombre"}, ${p.username ?? "sin usuario"}`}
+                  accessibilityHint="Abre los candidatos del padrón"
+                  className="flex-row items-center gap-3 py-3.5"
+                  style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.hairline } : undefined}
+                >
+                  <Avatar name={p.nombre_completo} size={42} tone="gold" />
+                  <View className="flex-1">
+                    <Body className="text-ink" numberOfLines={1}>
+                      {p.nombre_completo ?? "Sin nombre"}
+                    </Body>
+                    <Muted numberOfLines={1}>
+                      {p.username ? `@${p.username}` : "Sin usuario"} ·{" "}
+                      {formatFechaCorta(p.created_at.slice(0, 10))}
+                    </Muted>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.tertiary} />
+                </Pulsable>
+              ))}
             </Card>
-          ) : undefined
-        }
-      />
+          </>
+        )}
+      </ScrollView>
     </Screen>
   );
 }
 
 // Candidatos del padrón para una cuenta pendiente + fallback de ficha nueva.
 function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: () => void }) {
-  const { data: candidatos = [], isLoading } = useCandidatosParaPerfil(profile.id);
+  const insets = useSafeAreaInsets();
+  const {
+    data: candidatos = [],
+    isPending,
+    isError,
+    refetch,
+  } = useCandidatosParaPerfil(profile.id);
   const resolver = useResolverIdentidad();
   const [creandoFicha, setCreandoFicha] = useState(false);
+  useVolverConAtras(creandoFicha ? () => setCreandoFicha(false) : onVolver);
 
   const enlazar = (c: CandidatoMiembro) => {
     const nombreCompleto = `${c.nombre} ${c.apellido ?? ""}`.trim();
@@ -92,7 +199,7 @@ function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: 
           onPress: async () => {
             try {
               await resolver.mutateAsync({ profileId: profile.id, miembroId: c.id });
-              confirmarGuardado("Cuenta enlazada");
+              confirmarGuardado("Cuenta habilitada");
               onVolver();
             } catch (e: any) {
               Alert.alert("Error", e.message ?? "No se pudo enlazar la cuenta.");
@@ -109,85 +216,100 @@ function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: 
     );
   }
 
+  // Qué candidato se está enlazando, para mostrar la carga solo en su fila.
+  const enlazandoId =
+    resolver.isPending && resolver.variables && "miembroId" in resolver.variables
+      ? resolver.variables.miembroId
+      : null;
+
   return (
     <Screen>
-      <FlatList
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        data={candidatos}
-        keyExtractor={(c) => c.id}
-        ListHeaderComponent={
-          <View className="mb-3">
-            <Pressable onPress={onVolver} hitSlop={8} className="mb-3 flex-row items-center gap-1 active:opacity-70">
-              <Ionicons name="chevron-back" size={18} color={colors.outline} />
-              <Muted>Volver a la lista</Muted>
-            </Pressable>
-            <View className="flex-row items-center gap-3">
-              <Avatar name={profile.nombre_completo} size={42} />
-              <View className="flex-1">
-                <Body className="text-ink" numberOfLines={1}>
-                  {profile.nombre_completo ?? "Sin nombre"}
-                </Body>
-                <Muted>{profile.username ?? "sin usuario"}</Muted>
-              </View>
-            </View>
-            <Muted className="mt-3">
-              {isLoading
-                ? "Buscando en el padrón…"
-                : candidatos.length > 0
-                  ? "¿Es alguna de estas personas del padrón?"
-                  : "No encontramos a nadie parecido en el padrón."}
-            </Muted>
-          </View>
-        }
-        renderItem={({ item: c }) => (
-          <Card className="mb-2.5">
-            <View className="flex-row items-center gap-3">
-              <Avatar name={c.nombre} size={38} />
-              <View className="flex-1">
-                <Body className="text-ink" numberOfLines={1}>
-                  {`${c.nombre} ${c.apellido ?? ""}`.trim()}
-                </Body>
-                {c.telefono_parcial ? (
-                  <View className="mt-0.5 flex-row items-center gap-1">
-                    <Ionicons name="call-outline" size={13} color={colors.outline} />
-                    <Muted>{c.telefono_parcial}</Muted>
-                  </View>
-                ) : null}
-              </View>
-              <Button
-                title="Es esta persona"
-                size="sm"
-                variant="outline"
-                onPress={() => enlazar(c)}
-                loading={resolver.isPending}
+      <ScrollView
+        contentContainerStyle={{ padding: 16, paddingTop: 12, paddingBottom: insets.bottom + 32 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Volver texto="Volver a la lista" onPress={onVolver} />
+        <CuentaPendiente profile={profile} />
+
+        <View className="mb-2 mt-6 px-1">
+          <Label>Candidatos del padrón</Label>
+        </View>
+
+        {isPending ? (
+          <FilasCargando cantidad={2} />
+        ) : isError ? (
+          // Sin respuesta del padrón no se ofrece crear la ficha: sería empujar
+          // a duplicar a alguien que quizá ya está cargado.
+          <ErrorCarga reintentar={() => void refetch()} />
+        ) : (
+          <Animated.View entering={entrada}>
+            {candidatos.length > 0 ? (
+              <>
+                <Muted className="mb-3 px-1">¿Es alguna de estas personas del padrón?</Muted>
+                <Card className="px-4 py-0">
+                  {candidatos.map((c, i) => (
+                    <View
+                      key={c.id}
+                      className="flex-row items-center gap-3 py-3.5"
+                      style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.hairline } : undefined}
+                    >
+                      <Avatar name={c.nombre} size={38} />
+                      <View className="flex-1">
+                        <Body className="text-ink" numberOfLines={1}>
+                          {`${c.nombre} ${c.apellido ?? ""}`.trim()}
+                        </Body>
+                        {c.telefono_parcial ? (
+                          <View className="mt-0.5 flex-row items-center gap-1">
+                            <Ionicons name="call-outline" size={13} color={colors.outline} />
+                            <Muted>{c.telefono_parcial}</Muted>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Button
+                        title="Es esta persona"
+                        size="sm"
+                        variant="outline"
+                        onPress={() => enlazar(c)}
+                        loading={enlazandoId === c.id}
+                        disabled={resolver.isPending}
+                        accessibilityLabel={`Es ${c.nombre}: enlazar y habilitar`}
+                      />
+                    </View>
+                  ))}
+                </Card>
+              </>
+            ) : (
+              <EstadoVacio
+                icono="search-outline"
+                titulo="No está en el padrón"
+                detalle="No encontramos a nadie parecido. Cargá su ficha nueva para habilitar la cuenta."
               />
-            </View>
-          </Card>
-        )}
-        // El alta de ficha es la otra mitad de la resolución de identidad, no un
-        // escape secundario: cuando el padrón no tiene a nadie parecido es LA
-        // acción de la pantalla, y se muestra como tal. Mientras la búsqueda
-        // corre no aparece — ofrecer "crear" antes de saber si ya existe es
-        // justo cómo se llega a la ficha duplicada que 0018 vino a evitar.
-        ListFooterComponent={
-          isLoading ? undefined : (
-            <View className="mt-2">
+            )}
+
+            {/* El alta de ficha es la otra mitad de la resolución de identidad,
+                no un escape secundario: cuando el padrón no tiene a nadie
+                parecido es LA acción de la pantalla, y se muestra como tal.
+                Mientras la búsqueda corre, o si falló, no aparece — ofrecer
+                "crear" antes de saber si ya existe es justo cómo se llega a la
+                ficha duplicada que 0018 vino a evitar. */}
+            <View className="mt-6">
               {candidatos.length > 0 ? (
-                <Muted className="mb-2">¿No es ninguna de estas personas?</Muted>
+                <Muted className="mb-2 px-1">¿No es ninguna de estas personas?</Muted>
               ) : null}
               <Button
                 title="Crear ficha nueva"
                 variant={candidatos.length > 0 ? "outline" : "primary"}
                 icon="person-add-outline"
                 onPress={() => setCreandoFicha(true)}
+                disabled={resolver.isPending}
               />
-              <Muted className="mt-2">
+              <Muted className="mt-2 px-1">
                 Se carga en el padrón y la cuenta queda enlazada a esa ficha.
               </Muted>
             </View>
-          )
-        }
-      />
+          </Animated.View>
+        )}
+      </ScrollView>
     </Screen>
   );
 }
@@ -204,6 +326,7 @@ function CrearFichaYActivar({
   onCancelar: () => void;
   onListo: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const resolver = useResolverIdentidad();
   const [nombre, setNombre] = useState(profile.nombre_completo ?? "");
   const [apellido, setApellido] = useState("");
@@ -235,15 +358,21 @@ function CrearFichaYActivar({
   };
 
   return (
-    <KeyboardScrollView>
-      <Pressable onPress={onCancelar} hitSlop={8} className="mb-3 flex-row items-center gap-1 active:opacity-70">
-        <Ionicons name="chevron-back" size={18} color={colors.outline} />
-        <Muted>Volver a los candidatos</Muted>
-      </Pressable>
+    <KeyboardScrollView contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 32 }}>
+      <Volver texto="Volver a los candidatos" onPress={onCancelar} />
+      <CuentaPendiente profile={profile} />
 
+      <View className="mb-2 mt-6 px-1">
+        <Label>Ficha nueva del padrón</Label>
+      </View>
       <Card>
-        <Label className="mb-3">Ficha nueva del padrón</Label>
-        <Field label="Nombre" value={nombre} error={validarNombre && !nombre.trim() ? "Ingresá el nombre." : undefined} onChangeText={setNombre} autoCapitalize="words" />
+        <Field
+          label="Nombre"
+          value={nombre}
+          error={validarNombre && !nombre.trim() ? "Ingresá el nombre." : undefined}
+          onChangeText={setNombre}
+          autoCapitalize="words"
+        />
         <Field
           label="Apellido"
           value={apellido}
@@ -253,7 +382,7 @@ function CrearFichaYActivar({
         />
 
         <Label className="mb-1.5">Sexo</Label>
-        <View className="mb-4 flex-row gap-2">
+        <View className="mb-4 flex-row gap-2" accessibilityRole="radiogroup">
           {(["M", "F"] as Sexo[]).map((s) => (
             <View key={s} className="flex-1">
               <Button
@@ -261,6 +390,8 @@ function CrearFichaYActivar({
                 variant={sexo === s ? "primary" : "outline"}
                 size="sm"
                 onPress={() => setSexo(s)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: sexo === s }}
               />
             </View>
           ))}
@@ -268,13 +399,18 @@ function CrearFichaYActivar({
 
         <Label className="mb-1.5">Cumpleaños</Label>
         <View className="mb-4 flex-row items-center gap-2">
-          <Pressable
+          <Pulsable
+            tipo="boton"
             onPress={() => setShowPicker(true)}
-            className="flex-1 flex-row items-center justify-between rounded-lg border border-black/10 bg-surface px-4 py-3.5 active:opacity-70"
+            accessibilityRole="button"
+            accessibilityLabel={`Cumpleaños: ${nacimiento ? fechaLabel(nacimiento) : "sin cargar"}. Tocá para elegirlo.`}
+            className="flex-1 flex-row items-center justify-between rounded-lg border border-black/10 bg-surface px-4 py-3.5"
           >
-            <Body className={nacimiento ? "capitalize text-ink" : "text-outline"}>{fechaLabel(nacimiento)}</Body>
+            <Body className={nacimiento ? "capitalize text-ink" : "text-outline"}>
+              {nacimiento ? fechaLabel(nacimiento) : "Opcional"}
+            </Body>
             <Ionicons name="calendar-outline" size={18} color={colors.outline} />
-          </Pressable>
+          </Pulsable>
           {nacimiento ? <Button title="Quitar" variant="ghost" size="sm" onPress={() => setNacimiento("")} /> : null}
         </View>
         {showPicker && (

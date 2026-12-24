@@ -3,20 +3,22 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { confirmarGuardado } from "../../components/Confirmacion";
+import { EstadoVacio } from "../../components/EstadoVacio";
+import { Pulsable, pulsoSeleccion } from "../../components/Movimiento";
 import { RichTextEditor } from "../../components/RichTextEditor";
 import { BuscadorPersonas, ListaPersonas, PersonaOpcion } from "../../components/SelectorPersonas";
-import { Body, Button, Card, Field, Label, Muted, Screen, SwitchField } from "../../components/ui";
+import { Body, Button, Card, Field, Label, Muted, Screen, Skeleton, SwitchField } from "../../components/ui";
 import { dateToFecha, fechaLabel, fechaToDate, todayISO } from "../../lib/date";
 import { useVideosCanal } from "../../lib/queries/contenido";
 import {
@@ -47,6 +49,15 @@ import { idDeVideo, miniaturaDe } from "../../lib/youtube";
 
 function nombreDe(p: PersonaPadron): string {
   return [p.nombre, p.apellido].filter(Boolean).join(" ");
+}
+
+// Título de una sección del formulario, fuera del bloque blanco.
+function Seccion({ titulo, primera }: { titulo: string; primera?: boolean }) {
+  return (
+    <View className={`mb-2 px-1 ${primera ? "" : "mt-6"}`}>
+      <Label>{titulo}</Label>
+    </View>
+  );
 }
 
 export default function EditarReunionConPredica() {
@@ -84,6 +95,9 @@ export default function EditarReunionConPredica() {
   const [busqueda, setBusqueda] = useState("");
   // miembro_id -> presente. Estar en el mapa = participar de la reunión.
   const [seleccion, setSeleccion] = useState<Record<string, boolean>>({});
+  // Los errores se muestran junto al campo recién al intentar guardar.
+  const [validar, setValidar] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   // Cargar los datos al editar, una sola vez: después manda lo que se escribe.
   const cargado = useRef(false);
@@ -135,17 +149,32 @@ export default function EditarReunionConPredica() {
 
   if (cargandoPermiso || (editingId && cargandoPredica)) {
     return (
-      <Screen className="items-center justify-center">
-        <ActivityIndicator size="large" color={colors.primary} />
+      <Screen>
+        <Stack.Screen options={{ title: editingId ? "Editar reunión" : "Nueva reunión" }} />
+        <View className="p-4 pt-6">
+          <Skeleton width={90} height={11} />
+          <Card className="mt-2">
+            <Skeleton height={50} radius={12} />
+            <Skeleton width={60} height={11} style={{ marginTop: 18 }} />
+            <Skeleton height={50} radius={12} style={{ marginTop: 8 }} />
+            <Skeleton width={80} height={11} style={{ marginTop: 18 }} />
+            <Skeleton height={50} radius={12} style={{ marginTop: 8 }} />
+          </Card>
+        </View>
       </Screen>
     );
   }
   if (!puedoPublicar) {
     return (
-      <Screen className="items-center justify-center p-8">
-        <Muted className="text-center">
-          Las reuniones las cargan la administración y el equipo de medios.
-        </Muted>
+      <Screen>
+        <View className="p-4 pt-6">
+          <EstadoVacio
+            icono="lock-closed-outline"
+            titulo="Solo para el equipo de medios"
+            detalle="Las reuniones las cargan la administración y el equipo de medios."
+            accion={{ texto: "Volver", ejecutar: () => router.back() }}
+          />
+        </View>
       </Screen>
     );
   }
@@ -172,14 +201,12 @@ export default function EditarReunionConPredica() {
   };
 
   const guardar = async () => {
-    if (!titulo.trim()) {
+    // Título vacío y link inválido se explican junto a su campo, en la
+    // pestaña Prédica: se vuelve ahí en vez de abrir un diálogo.
+    setValidar(true);
+    if (!titulo.trim() || linkInvalido) {
       setPestana(0);
-      Alert.alert("Falta el título", "Poné el título de la prédica.");
-      return;
-    }
-    if (linkInvalido) {
-      setPestana(0);
-      Alert.alert("Link inválido", "No reconocemos ese link de YouTube. Pegá el de la prédica o elegila de la lista.");
+      scroll.current?.scrollTo({ y: 0, animated: true });
       return;
     }
     let pdfPath = quitarPdf ? null : pdfGuardado;
@@ -206,6 +233,9 @@ export default function EditarReunionConPredica() {
         reemplazarAsistencia: asistenciaPrecargada && (!!editingId || precargadaDe === fecha),
       });
       if (pdfGuardado && pdfGuardado !== pdfPath) await borrarPdfPredica(pdfGuardado);
+      confirmarGuardado(
+        editingId ? "Cambios guardados" : publicada ? "Reunión publicada" : "Borrador guardado"
+      );
       router.back();
     } catch (e: any) {
       // Si el guardado falló, el PDF recién subido queda huérfano: se limpia.
@@ -230,6 +260,7 @@ export default function EditarReunionConPredica() {
             try {
               await borrar.mutateAsync(editingId);
               await borrarPdfPredica(pdfGuardado);
+              confirmarGuardado("Prédica borrada");
               router.replace("/contenido");
             } catch (e: any) {
               Alert.alert("No se pudo borrar", e?.message ?? "Probá de nuevo.");
@@ -255,12 +286,16 @@ export default function EditarReunionConPredica() {
           {pestanas.map((t, i) => {
             const activa = pestana === i;
             return (
-              <Pressable
+              <Pulsable
                 key={t.titulo}
-                onPress={() => setPestana(i as 0 | 1)}
+                tipo="boton"
+                onPress={() => {
+                  if (!activa) pulsoSeleccion();
+                  setPestana(i as 0 | 1);
+                }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: activa }}
-                className="flex-1 flex-row items-center justify-center gap-1.5 py-3 active:opacity-70"
+                className="flex-1 flex-row items-center justify-center gap-1.5 py-3"
                 style={{ borderBottomWidth: 2, borderBottomColor: activa ? colors.tertiary : "transparent" }}
               >
                 <Text
@@ -270,18 +305,19 @@ export default function EditarReunionConPredica() {
                   {t.titulo}
                 </Text>
                 {t.extra ? (
-                  <Text style={{ fontFamily: fonts.sansSemibold }} className="text-xs text-gold">
+                  <Text style={{ fontFamily: fonts.sansSemibold }} className="text-xs text-ink-variant">
                     {t.extra}
                   </Text>
                 ) : null}
-              </Pressable>
+              </Pulsable>
             );
           })}
         </View>
 
         <ScrollView
+          ref={scroll}
           className="flex-1"
-          contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -289,14 +325,19 @@ export default function EditarReunionConPredica() {
         >
           {pestana === 0 ? (
             <>
+              <Seccion titulo="La prédica" primera />
+              <Card>
               <Label className="mb-1.5">Fecha de la reunión</Label>
-              <Pressable
+              <Pulsable
+                tipo="boton"
                 onPress={() => setShowPicker(true)}
-                className="mb-4 flex-row items-center gap-2 rounded-lg border border-outline px-3 py-3 active:opacity-60"
+                accessibilityRole="button"
+                accessibilityLabel={`Fecha de la reunión: ${fechaLabel(fecha)}. Tocá para cambiarla.`}
+                className="mb-4 flex-row items-center justify-between rounded-lg border border-black/10 bg-surface px-4 py-3.5"
               >
-                <Ionicons name="calendar-outline" size={18} color={colors.onSurfaceVariant} />
-                <Body className="capitalize">{fechaLabel(fecha)}</Body>
-              </Pressable>
+                <Body className="capitalize text-ink">{fechaLabel(fecha)}</Body>
+                <Ionicons name="calendar-outline" size={18} color={colors.outline} />
+              </Pulsable>
               {showPicker && (
                 <DateTimePicker
                   value={fechaToDate(fecha)}
@@ -309,7 +350,14 @@ export default function EditarReunionConPredica() {
                 />
               )}
 
-              <Field label="Título" placeholder="Ej. La fe que persevera" value={titulo} onChangeText={setTitulo} maxLength={200} />
+              <Field
+                label="Título"
+                placeholder="Ej. La fe que persevera"
+                value={titulo}
+                onChangeText={setTitulo}
+                maxLength={200}
+                error={validar && !titulo.trim() ? "Poné el título de la prédica." : undefined}
+              />
               <Field
                 label="Predicador"
                 icon="person-outline"
@@ -326,26 +374,31 @@ export default function EditarReunionConPredica() {
                 onChangeText={setCita}
                 maxLength={200}
               />
+              </Card>
 
               {/* ------------------------------- PDF ------------------------------- */}
+              <Seccion titulo="Material" />
+              <Card>
               <Label className="mb-1.5">Resumen en PDF (opcional)</Label>
               {tienePdf ? (
-                <Card className="mb-4 flex-row items-center gap-3">
+                <View className="mb-4 flex-row items-center gap-3 rounded-lg bg-surface-low px-3.5 py-3">
                   <Ionicons name="document-text-outline" size={22} color={colors.primary} />
-                  <Body className="flex-1" numberOfLines={1}>
+                  <Body className="flex-1 text-ink" numberOfLines={1}>
                     {pdfNuevo ? pdfNuevo.name : "PDF cargado"}
                   </Body>
-                  <Pressable
+                  <Pulsable
+                    tipo="boton"
                     onPress={() => {
                       setPdfNuevo(null);
                       setQuitarPdf(true);
                     }}
                     hitSlop={10}
+                    accessibilityRole="button"
                     accessibilityLabel="Quitar PDF"
                   >
                     <Ionicons name="close-circle" size={22} color={colors.onSurfaceVariant} />
-                  </Pressable>
-                </Card>
+                  </Pulsable>
+                </View>
               ) : (
                 <View className="mb-4 self-start">
                   <Button title="Elegir PDF" icon="attach-outline" variant="outline" size="sm" onPress={cambiarPdf} />
@@ -359,17 +412,25 @@ export default function EditarReunionConPredica() {
                 placeholder="Puntos principales, versículos, preguntas para la semana…"
                 ayuda="Lo lee toda la iglesia en la app, al lado de sus notas."
               />
+              </Card>
 
               {/* ------------------------------ Video ------------------------------ */}
-              <Label className="mb-1.5">Video de YouTube</Label>
+              <Seccion titulo="Video de YouTube" />
+              <Card>
               {videoId && miniatura ? (
-                <Card className="mb-3 flex-row items-center gap-3">
+                <View className="mb-3 flex-row items-center gap-3 rounded-lg bg-surface-low p-2.5">
                   <Image source={{ uri: miniatura }} style={{ width: 96, height: 54, borderRadius: 6 }} resizeMode="cover" />
-                  <Muted className="flex-1">Video asociado</Muted>
-                  <Pressable onPress={() => setVideoId(null)} hitSlop={10} accessibilityLabel="Quitar video">
+                  <Body className="flex-1 text-ink">Video asociado</Body>
+                  <Pulsable
+                    tipo="boton"
+                    onPress={() => setVideoId(null)}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quitar video"
+                  >
                     <Ionicons name="close-circle" size={22} color={colors.onSurfaceVariant} />
-                  </Pressable>
-                </Card>
+                  </Pulsable>
+                </View>
               ) : (
                 <Muted className="mb-2">
                   Si todavía no está, guardá sin video: cuando tengan el link, editan la reunión y lo
@@ -378,14 +439,20 @@ export default function EditarReunionConPredica() {
               )}
 
               {videos.length > 0 && (
-                <View className="mb-3 gap-2">
+                <View className="mb-4 gap-2" accessibilityRole="radiogroup">
                   {videos.slice(0, 5).map((v) => {
                     const elegido = v.id === videoId;
                     return (
-                      <Pressable
+                      <Pulsable
                         key={v.id}
-                        onPress={() => elegirVideo(v.id, v.titulo)}
-                        className={`flex-row items-center gap-3 rounded-lg border p-2 active:opacity-70 ${
+                        onPress={() => {
+                          if (!elegido) pulsoSeleccion();
+                          elegirVideo(v.id, v.titulo);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: elegido }}
+                        accessibilityLabel={v.titulo}
+                        className={`flex-row items-center gap-3 rounded-lg border p-2 ${
                           elegido ? "border-navy bg-surface" : "border-outline-variant"
                         }`}
                       >
@@ -394,7 +461,7 @@ export default function EditarReunionConPredica() {
                           {v.titulo}
                         </Body>
                         {elegido && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
-                      </Pressable>
+                      </Pulsable>
                     );
                   })}
                 </View>
@@ -408,9 +475,12 @@ export default function EditarReunionConPredica() {
                 onChangeText={pegarLink}
                 autoCapitalize="none"
                 autoCorrect={false}
-                error={linkInvalido ? "No es un link de YouTube válido." : undefined}
+                error={linkInvalido ? "No reconocemos ese link: pegá el de la prédica o elegila de la lista." : undefined}
               />
+              </Card>
 
+              <Seccion titulo="Publicación" />
+              <Card className="pb-0">
               <SwitchField
                 label="Publicada"
                 description={
@@ -421,6 +491,7 @@ export default function EditarReunionConPredica() {
                 value={publicada}
                 onValueChange={setPublicada}
               />
+              </Card>
 
               {editingId && (
                 <View className="mt-6 border-t border-black/10 pt-5">
@@ -430,12 +501,15 @@ export default function EditarReunionConPredica() {
             </>
           ) : (
             <>
-              <View className="mb-1.5 flex-row items-center justify-between">
+              <View className="mb-1.5 flex-row items-center justify-between px-1">
                 <Label>Participantes</Label>
                 {elegidos.length > 0 && (
-                  <Muted>
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={{ fontFamily: fonts.sansSemibold, fontSize: 13, color: colors.primary }}
+                  >
                     {presentes} de {elegidos.length} presentes
-                  </Muted>
+                  </Text>
                 )}
               </View>
               <Muted className="mb-2">
