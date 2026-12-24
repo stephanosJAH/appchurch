@@ -22,7 +22,7 @@ import {
   SwitchField,
   Title,
 } from "../components/ui";
-import { ORDEN_TIPOS_ANUNCIO, TIPOS_ANUNCIO, tintaListado, vencimientoPorDefecto } from "../lib/anuncios";
+import { ORDEN_TIPOS_ANUNCIO, TIPOS_ANUNCIO, vencimientoPorDefecto } from "../lib/anuncios";
 import { useAuth } from "../lib/auth";
 import { dateToFecha, fechaLabel, fechaToDate, formatFechaHoraCorta } from "../lib/date";
 import {
@@ -32,7 +32,7 @@ import {
   useUpsertAnuncio,
 } from "../lib/queries/anuncios";
 import { useMinisterios, useMisMinisterios } from "../lib/queries/ministerios";
-import { colors, fonts } from "../lib/theme";
+import { cardShadow, colors, fonts } from "../lib/theme";
 import { Anuncio, AudienciaAnuncio, TipoAnuncio } from "../lib/types";
 
 // Anuncios: el aviso a la gente, in-app (feed + badge). El push al celular con
@@ -69,20 +69,19 @@ const salida = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
 const reacomodo = LinearTransition.duration(190).reduceMotion(ReduceMotion.System);
 const entrada = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 
-// Filas dentro de una sola superficie blanca, separadas por una línea fina;
-// ícono de contorno en el color de su tipo, y la etiqueta en gris salvo el
-// urgente (`tintaListado`). Las mismas reglas que la fila del feed
-// (components/AnuncioFila.tsx).
+// Cada anuncio en su propia tarjeta, con el mismo estilo que la del feed de
+// Inicio (AnuncioPortada en components/AnunciosFeed.tsx): tipo y «Fijado»
+// arriba, título serif, cuerpo y el pie con alcance y fecha sobre una línea
+// dorada. Acá el cuerpo va completo (con formato) y se suman el autor, el
+// aviso de vencido y, para quien puede, editar y borrar.
 function AnuncioItem({
   a,
-  ultimo,
   editable,
   borrando,
   onEditar,
   onBorrar,
 }: {
   a: Anuncio;
-  ultimo: boolean;
   editable: boolean;
   borrando: boolean;
   onEditar: () => void;
@@ -90,65 +89,76 @@ function AnuncioItem({
 }) {
   const vencido = !!a.vence_el && a.vence_el < new Date().toISOString().slice(0, 10);
   const tipo = TIPOS_ANUNCIO[a.tipo] ?? TIPOS_ANUNCIO.informacion;
-  const tinta = tintaListado(a.tipo);
-  const alcance =
-    (a.ministerio_nombre ?? "Toda la iglesia") + (a.audiencia === "lideres" ? ", solo líderes" : "");
+  const alcance = a.audiencia === "lideres"
+    ? `${a.ministerio_nombre ?? "Ministerio"}, solo líderes`
+    : a.ministerio_nombre ?? "Toda la iglesia";
+  const dorado = colors.onTertiaryContainer;
   return (
-    <View
-      className="flex-row items-start gap-3.5 px-4 py-4"
+    <Card
       style={[
-        ultimo ? undefined : { borderBottomWidth: 1, borderBottomColor: colors.hairline },
+        cardShadow,
+        { padding: 16, backgroundColor: colors.surfaceContainerLowest },
         borrando ? { opacity: 0.5 } : undefined,
       ]}
     >
-      <Ionicons name={tipo.iconoLinea} size={20} color={tipo.tinta} style={{ marginTop: 3 }} />
-      <View className="flex-1">
-        <View className="flex-row items-start gap-2">
-          <Title className="flex-1" style={{ fontFamily: fonts.serifBold, fontSize: 18, lineHeight: 24, color: colors.primary }}>
-            {a.titulo}
-          </Title>
-          {editable && (
-            <View className="flex-row gap-1">
-              <Pulsable
-                tipo="boton"
-                onPress={onEditar}
-                disabled={borrando}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Editar «${a.titulo}»`}
-                className="h-8 w-8 items-center justify-center rounded-full"
-              >
-                <Ionicons name="create-outline" size={18} color={colors.outline} />
-              </Pulsable>
-              <Pulsable
-                tipo="boton"
-                onPress={onBorrar}
-                disabled={borrando}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Borrar «${a.titulo}»`}
-                className="h-8 w-8 items-center justify-center rounded-full"
-              >
-                <Ionicons name="trash-outline" size={18} color={colors.outline} />
-              </Pulsable>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1 flex-row flex-wrap items-center gap-3">
+          <View className="flex-row items-center gap-1.5">
+            <Ionicons name={tipo.iconoLinea} size={18} color={tipo.tinta} />
+            <Muted style={{ color: tipo.tinta, fontFamily: fonts.sansSemibold }}>{tipo.etiqueta}</Muted>
+          </View>
+          {a.fijado ? (
+            <View className="flex-row items-center gap-1 border-l pl-3" style={{ borderColor: colors.tertiaryDim }}>
+              <Ionicons name="pin-outline" size={16} color={dorado} />
+              <Muted style={{ color: dorado, fontFamily: fonts.sansSemibold }}>Fijado</Muted>
             </View>
-          )}
+          ) : null}
         </View>
+        {editable && (
+          <View className="flex-row gap-1" style={{ marginVertical: -6, marginRight: -6 }}>
+            <Pulsable
+              tipo="boton"
+              onPress={onEditar}
+              disabled={borrando}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Editar «${a.titulo}»`}
+              className="h-9 w-9 items-center justify-center rounded-full"
+            >
+              <Ionicons name="create-outline" size={19} color={colors.outline} />
+            </Pulsable>
+            <Pulsable
+              tipo="boton"
+              onPress={onBorrar}
+              disabled={borrando}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Borrar «${a.titulo}»`}
+              className="h-9 w-9 items-center justify-center rounded-full"
+            >
+              <Ionicons name="trash-outline" size={19} color={colors.outline} />
+            </Pulsable>
+          </View>
+        )}
+      </View>
 
-        <View className="mt-1">
-          <RichTextView descripcion={a.cuerpo} />
-        </View>
+      <Title className="mt-3" style={{ fontFamily: fonts.serifBold, fontSize: 21, lineHeight: 28, color: colors.primary }}>
+        {a.titulo}
+      </Title>
+      <View className="mt-1">
+        <RichTextView descripcion={a.cuerpo} />
+      </View>
 
-        <Muted className="mt-2" style={{ fontSize: 13, lineHeight: 18 }}>
-          <Text style={{ color: tinta, fontFamily: a.tipo === "urgente" ? fonts.sansSemibold : fonts.sans }}>
-            {tipo.etiqueta}
-          </Text>
-          {` · ${alcance} · ${a.autor ?? "Sin autor"} · ${formatFechaHoraCorta(a.created_at)}`}
-          {a.fijado ? " · Fijado" : ""}
+      <View className="mt-3 border-t pt-2" style={{ borderColor: colors.tertiaryContainer }}>
+        <Muted style={{ color: dorado, fontFamily: fonts.sansSemibold }}>
+          {alcance} · {formatFechaHoraCorta(a.created_at)}
+        </Muted>
+        <Muted className="mt-0.5" style={{ fontSize: 13, lineHeight: 18 }}>
+          {a.autor ? `Publicado por ${a.autor}` : "Sin autor"}
           {vencido ? <Text style={{ color: colors.error, fontFamily: fonts.sansSemibold }}> · Vencido</Text> : null}
         </Muted>
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -515,23 +525,17 @@ export default function Anuncios() {
       )}
 
       {isLoading ? (
-        <Card className="p-0">
+        <View className="gap-3">
           {[0, 1, 2].map((i) => (
-            <View
-              key={i}
-              className="flex-row items-start gap-3.5 px-4 py-4"
-              style={i < 2 ? { borderBottomWidth: 1, borderBottomColor: colors.hairline } : undefined}
-            >
-              <Skeleton width={20} height={20} radius={10} />
-              <View className="flex-1">
-                <Skeleton width="65%" height={18} />
-                <Skeleton width="95%" height={12} style={{ marginTop: 10 }} />
-                <Skeleton width="80%" height={12} style={{ marginTop: 6 }} />
-                <Skeleton width="50%" height={11} style={{ marginTop: 12 }} />
-              </View>
-            </View>
+            <Card key={i} style={[cardShadow, { padding: 16 }]}>
+              <Skeleton width={110} height={14} />
+              <Skeleton width="70%" height={22} style={{ marginTop: 14 }} />
+              <Skeleton width="95%" height={12} style={{ marginTop: 10 }} />
+              <Skeleton width="80%" height={12} style={{ marginTop: 6 }} />
+              <Skeleton width="55%" height={12} style={{ marginTop: 16 }} />
+            </Card>
           ))}
-        </Card>
+        </View>
       ) : isError && anuncios.length === 0 ? (
         <ErrorCarga reintentar={() => void refetch()} />
       ) : lista.length === 0 ? (
@@ -550,12 +554,11 @@ export default function Anuncios() {
           />
         )
       ) : (
-        <Card className="overflow-hidden p-0">
-          {lista.map((a, i) => (
+        <View className="gap-3">
+          {lista.map((a) => (
             <Animated.View key={a.id} exiting={salida} layout={reacomodo}>
               <AnuncioItem
                 a={a}
-                ultimo={i === lista.length - 1}
                 editable={puedeEditar(a, isAdmin, ministeriosQueLidero)}
                 borrando={borrar.isPending && borrar.variables === a.id}
                 onEditar={() => abrirEdicion(a)}
@@ -563,7 +566,7 @@ export default function Anuncios() {
               />
             </Animated.View>
           ))}
-        </Card>
+        </View>
       )}
 
       {profile && !puedePublicar ? (
