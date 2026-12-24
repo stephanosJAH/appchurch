@@ -1,19 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo } from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
-import {
-  Avatar,
-  Body,
-  Card,
-  Chip,
-  Display,
-  Label,
-  Muted,
-  Screen,
-  Title,
-} from "../../components/ui";
+import { ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Dato } from "../../components/Dato";
+import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
+import { Pulsable } from "../../components/Movimiento";
 import { RichTextView } from "../../components/RichTextView";
+import { Avatar, Body, Card, Chip, Label, Muted, Screen, Skeleton } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { formatMoneda } from "../../lib/date";
 import {
@@ -23,7 +17,7 @@ import {
   useSoyLiderDe,
 } from "../../lib/queries/ministerios";
 import { useReunion } from "../../lib/queries/reuniones";
-import { colors } from "../../lib/theme";
+import { cardShadow, colors, fonts } from "../../lib/theme";
 import { Modalidad } from "../../lib/types";
 
 // Detalle de una reunión, compartido por los dos orígenes (ver el comentario de
@@ -40,20 +34,116 @@ type FilaAsistencia = {
   modalidad: Modalidad | null;
 };
 
+// "domingo, 14 de septiembre de 2026" con mayúscula solo al principio: la
+// clase `capitalize` de RN la pone en cada palabra ("Domingo, 14 De…").
 function fechaLarga(iso: string): string {
   // iso "YYYY-MM-DD": forzamos hora local para no correrse un día por UTC.
-  const d = new Date(iso + "T00:00:00");
-  return d.toLocaleDateString("es-AR", {
+  const texto = new Date(iso + "T00:00:00").toLocaleDateString("es-AR", {
     weekday: "long",
-    day: "2-digit",
+    day: "numeric",
     month: "long",
     year: "numeric",
   });
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+// Silueta con la forma del contenido: encabezado, las tres cifras y unas filas.
+function Cargando() {
+  return (
+    <View>
+      <Skeleton width="35%" height={12} />
+      <Skeleton width="80%" height={26} style={{ marginTop: 8 }} />
+      <View className="mt-6 flex-row gap-2.5">
+        {[0, 1, 2].map((i) => (
+          <Card key={i} className="flex-1 px-3 py-3.5" style={cardShadow}>
+            <Skeleton width="70%" height={22} />
+            <Skeleton width="55%" height={11} style={{ marginTop: 8 }} />
+          </Card>
+        ))}
+      </View>
+      <Skeleton width={90} height={11} style={{ marginTop: 28, marginBottom: 10, marginLeft: 4 }} />
+      <Card className="px-4 py-1">
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} className="flex-row items-center gap-3 py-3">
+            <Skeleton width={36} height={36} radius={18} />
+            <Skeleton width="50%" height={13} />
+          </View>
+        ))}
+      </Card>
+    </View>
+  );
+}
+
+// Una sección de la lista de asistencia: un solo bloque blanco con filas
+// separadas por una línea tenue, como el resto de los listados rediseñados.
+function GrupoAsistencia({
+  titulo,
+  filas,
+  mostrarModalidad,
+}: {
+  titulo: string;
+  filas: FilaAsistencia[];
+  mostrarModalidad: boolean;
+}) {
+  if (filas.length === 0) return null;
+  return (
+    <View className="mt-6">
+      <View className="mb-2 px-1">
+        <Label>
+          {titulo} · {filas.length}
+        </Label>
+      </View>
+      <Card className="px-4 py-0">
+        {filas.map((a, i) => {
+          const modalidad =
+            mostrarModalidad && a.presente && a.modalidad && a.modalidad !== "ambos"
+              ? a.modalidad
+              : null;
+          return (
+            <View
+              key={a.id}
+              accessible
+              accessibilityLabel={[a.nombre, a.presente ? "presente" : "ausente", modalidad]
+                .filter(Boolean)
+                .join(", ")}
+              className="flex-row items-center gap-3 py-3"
+              style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.hairline } : undefined}
+            >
+              <Avatar name={a.nombre} size={36} tone={a.presente ? "navy" : "gold"} />
+              <Body
+                className="flex-1"
+                numberOfLines={1}
+                style={{ color: a.presente ? colors.onSurface : colors.onSurfaceVariant }}
+              >
+                {a.nombre}
+              </Body>
+              {modalidad ? (
+                <View className="flex-row items-center gap-1">
+                  <Ionicons
+                    name={modalidad === "virtual" ? "videocam-outline" : "business-outline"}
+                    size={13}
+                    color={colors.outline}
+                  />
+                  <Muted>{modalidad === "virtual" ? "Virtual" : "Presencial"}</Muted>
+                </View>
+              ) : null}
+              <Ionicons
+                name={a.presente ? "checkmark-circle" : "close-circle-outline"}
+                size={20}
+                color={a.presente ? colors.primary : colors.outlineVariant}
+              />
+            </View>
+          );
+        })}
+      </Card>
+    </View>
+  );
 }
 
 export default function ReunionDetalle() {
   const { id, origen: origenParam } = useLocalSearchParams<{ id: string; origen?: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { isAdmin, profile } = useAuth();
   const origen: Origen = origenParam === "ministerio" ? "ministerio" : "discipulado";
   const esMinisterio = origen === "ministerio";
@@ -61,7 +151,7 @@ export default function ReunionDetalle() {
 
   const disc = useReunion(!esMinisterio ? reunionId : "");
   const min = useReunionMinisterio(esMinisterio ? reunionId : "");
-  const isLoading = esMinisterio ? min.isLoading : disc.isLoading;
+  const consulta = esMinisterio ? min : disc;
 
   const ministerioId = min.data?.ministerio_id ?? "";
   const { data: ministerio } = useMinisterio(esMinisterio ? ministerioId : "");
@@ -99,30 +189,19 @@ export default function ReunionDetalle() {
           presente: a.presente,
           modalidad: a.modalidad,
         }));
-    return filas.sort((a, b) => {
-      if (a.presente !== b.presente) return a.presente ? -1 : 1;
-      return a.nombre.localeCompare(b.nombre);
-    });
+    return filas.sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [esMinisterio, min.data, disc.data, integrantes]);
 
-  const presentes = asistencias.filter((a) => a.presente).length;
+  const presentes = asistencias.filter((a) => a.presente);
+  const ausentes = asistencias.filter((a) => !a.presente);
+  const porcentaje = asistencias.length
+    ? Math.round((presentes.length / asistencias.length) * 100)
+    : null;
 
-  if (isLoading) {
-    return (
-      <Screen className="items-center justify-center">
-        <ActivityIndicator size="large" color={colors.primary} />
-      </Screen>
-    );
-  }
-
-  const reunion = esMinisterio ? min.data : disc.data;
-  if (!reunion) {
-    return (
-      <Screen className="items-center justify-center p-8">
-        <Muted>No se encontró la reunión.</Muted>
-      </Screen>
-    );
-  }
+  const reunion = consulta.data;
+  const editar = canManage && reunion
+    ? () => router.push({ pathname: "/reunion/nueva", params: { reunionId, origen } })
+    : null;
 
   const dueno = esMinisterio
     ? ministerio?.nombre ?? "Ministerio"
@@ -130,128 +209,151 @@ export default function ReunionDetalle() {
 
   return (
     <Screen>
+      {editar && (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <Pulsable
+                tipo="boton"
+                onPress={editar}
+                accessibilityRole="button"
+                accessibilityLabel="Editar reunión"
+                hitSlop={12}
+                className="h-9 w-9 items-center justify-center rounded-full"
+              >
+                <Ionicons name="create-outline" size={22} color={colors.primary} />
+              </Pulsable>
+            ),
+          }}
+        />
+      )}
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {canManage && (
-          <Stack.Screen
-            options={{
-              headerRight: () => (
-                <Pressable
-                  onPress={() =>
-                    router.push({
-                      pathname: "/reunion/nueva",
-                      params: { reunionId, origen },
-                    })
-                  }
-                  className="active:opacity-60"
-                  hitSlop={12}
-                >
-                  <Ionicons name="create-outline" size={22} color={colors.primary} />
-                </Pressable>
-              ),
-            }}
+        {consulta.isPending ? (
+          <Cargando />
+        ) : consulta.isError && !reunion ? (
+          <ErrorCarga reintentar={() => void consulta.refetch()} />
+        ) : !reunion ? (
+          <EstadoVacio
+            icono="calendar-clear-outline"
+            titulo="No encontramos la reunión"
+            detalle="Puede que la hayan borrado o que ya no tengas acceso a este grupo."
+            accion={{ texto: "Volver", ejecutar: () => router.back() }}
           />
-        )}
-
-        {/* Encabezado */}
-        <Card className="mb-4 bg-navy">
-          <Muted>{dueno}</Muted>
-          <Title className="mt-1 capitalize">{fechaLarga(reunion.fecha)}</Title>
-          {/* Las de ministerio son siempre presenciales: no hay nada que mostrar */}
-          {!esMinisterio && reunion.modalidad_usada ? (
-            <View className="mt-3">
-              <Chip tone="gold">{reunion.modalidad_usada}</Chip>
-            </View>
-          ) : null}
-        </Card>
-
-        {/* Ofrenda */}
-        <Card className="mb-4">
-          <View className="flex-row items-center justify-between">
-            <View>
-              <Label>Ofrenda total</Label>
-              <Display className="mt-1">{formatMoneda(Number(reunion.ofrenda_total ?? 0))}</Display>
-            </View>
-            <View className="h-12 w-12 items-center justify-center rounded-full bg-surface-mid">
-              <Ionicons name="wallet-outline" size={24} color={colors.primaryContainer} />
-            </View>
-          </View>
-          {/* Desglose (0036); las reuniones cargadas antes solo tienen total. */}
-          {reunion.ofrenda_presencial != null || reunion.ofrenda_virtual != null ? (
-            <View className="mt-3 flex-row gap-5 border-t border-black/5 pt-3">
-              <View className="flex-row items-center gap-1.5">
-                <Ionicons name="business-outline" size={14} color={colors.outline} />
-                <Muted>Presencial {formatMoneda(Number(reunion.ofrenda_presencial ?? 0))}</Muted>
-              </View>
-              <View className="flex-row items-center gap-1.5">
-                <Ionicons name="videocam-outline" size={14} color={colors.outline} />
-                <Muted>Virtual {formatMoneda(Number(reunion.ofrenda_virtual ?? 0))}</Muted>
-              </View>
-            </View>
-          ) : null}
-        </Card>
-
-        {/* Tema */}
-        {reunion.tema ? (
-          <>
-            <Label className="mb-2">Tema / lección</Label>
-            <Card className="mb-4">
-              <Body className="text-ink">{reunion.tema}</Body>
-            </Card>
-          </>
-        ) : null}
-
-        {/* Notas */}
-        {reunion.notas ? (
-          <>
-            <Label className="mb-2">Notas</Label>
-            <Card className="mb-4">
-              <RichTextView descripcion={reunion.notas} />
-            </Card>
-          </>
-        ) : null}
-
-        {/* Asistencia */}
-        <View className="mb-2 mt-2 flex-row items-center justify-between">
-          <Label>Asistencia</Label>
-          <Muted className="text-gold">
-            {presentes}/{asistencias.length} presentes
-          </Muted>
-        </View>
-
-        {asistencias.length === 0 ? (
-          <Card>
-            <Muted>No se registró asistencia.</Muted>
-          </Card>
         ) : (
-          <View className="gap-2.5">
-            {asistencias.map((a) => (
-              <Card
-                key={a.id}
-                className={`flex-row items-center gap-3 py-3.5 ${a.presente ? "" : "opacity-60"}`}
-              >
-                <Avatar name={a.nombre} size={38} tone={a.presente ? "navy" : "gold"} />
-                <Body className="flex-1 text-ink">{a.nombre}</Body>
-                {!esMinisterio && a.presente && a.modalidad && a.modalidad !== "ambos" ? (
-                  <View className="flex-row items-center gap-1">
-                    <Ionicons
-                      name={a.modalidad === "virtual" ? "videocam-outline" : "business-outline"}
-                      size={13}
-                      color={colors.outline}
-                    />
-                    <Muted className="capitalize">{a.modalidad}</Muted>
-                  </View>
-                ) : null}
+          <View>
+            {/* Encabezado: de quién es y cuándo fue */}
+            <View className="px-1">
+              <View className="flex-row items-center gap-1.5">
                 <Ionicons
-                  name={a.presente ? "checkmark-circle" : "close-circle-outline"}
-                  size={22}
-                  color={a.presente ? colors.primary : colors.outlineVariant}
+                  name={esMinisterio ? "sparkles-outline" : "people-outline"}
+                  size={14}
+                  color={colors.tertiary}
                 />
-              </Card>
-            ))}
+                <Muted numberOfLines={1} style={{ color: colors.onSurfaceVariant }}>
+                  {dueno}
+                </Muted>
+              </View>
+              <Text
+                accessibilityRole="header"
+                style={{ fontFamily: fonts.serifBold, fontSize: 24, lineHeight: 30, color: colors.primary }}
+                className="mt-1"
+              >
+                {fechaLarga(reunion.fecha)}
+              </Text>
+              {/* Las de ministerio son siempre presenciales: no hay nada que mostrar */}
+              {!esMinisterio && reunion.modalidad_usada ? (
+                <View className="mt-2.5 flex-row">
+                  <Chip tone="gold">
+                    {reunion.modalidad_usada === "ambos"
+                      ? "Presencial y virtual"
+                      : reunion.modalidad_usada === "virtual"
+                        ? "Virtual"
+                        : "Presencial"}
+                  </Chip>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Cifras de la reunión */}
+            <View className="mt-5 flex-row gap-2.5">
+              <Dato
+                valor={asistencias.length ? presentes.length : null}
+                titulo={presentes.length === 1 ? "Presente" : "Presentes"}
+                detalle={asistencias.length ? `de ${asistencias.length}` : "sin datos"}
+              />
+              <Dato
+                valor={porcentaje}
+                formato="porcentaje"
+                titulo="Asistencia"
+                detalle={porcentaje == null ? "sin datos" : "de la lista"}
+              />
+              <Dato
+                valor={Number(reunion.ofrenda_total ?? 0)}
+                formato="moneda"
+                titulo="Ofrenda"
+                detalle="total"
+              />
+            </View>
+
+            {/* Desglose (0036); las reuniones cargadas antes solo tienen total. */}
+            {reunion.ofrenda_presencial != null || reunion.ofrenda_virtual != null ? (
+              <View className="mt-3 flex-row flex-wrap gap-x-5 gap-y-1 px-1">
+                <View className="flex-row items-center gap-1.5">
+                  <Ionicons name="business-outline" size={14} color={colors.outline} />
+                  <Muted>Presencial {formatMoneda(Number(reunion.ofrenda_presencial ?? 0))}</Muted>
+                </View>
+                <View className="flex-row items-center gap-1.5">
+                  <Ionicons name="videocam-outline" size={14} color={colors.outline} />
+                  <Muted>Virtual {formatMoneda(Number(reunion.ofrenda_virtual ?? 0))}</Muted>
+                </View>
+              </View>
+            ) : null}
+
+            {reunion.tema ? (
+              <View className="mt-6">
+                <View className="mb-2 px-1">
+                  <Label>Tema o lección</Label>
+                </View>
+                <Card>
+                  <Body className="text-ink">{reunion.tema}</Body>
+                </Card>
+              </View>
+            ) : null}
+
+            {reunion.notas ? (
+              <View className="mt-6">
+                <View className="mb-2 px-1">
+                  <Label>Notas</Label>
+                </View>
+                <Card>
+                  <RichTextView descripcion={reunion.notas} />
+                </Card>
+              </View>
+            ) : null}
+
+            {asistencias.length === 0 ? (
+              <View className="mt-6">
+                <EstadoVacio
+                  icono="people-outline"
+                  titulo="Sin asistencia registrada"
+                  detalle={
+                    editar
+                      ? "Podés cargar quiénes vinieron editando la reunión."
+                      : "En esta reunión no se cargó quiénes vinieron."
+                  }
+                  accion={editar ? { texto: "Editar reunión", ejecutar: editar } : undefined}
+                />
+              </View>
+            ) : (
+              <>
+                <GrupoAsistencia titulo="Presentes" filas={presentes} mostrarModalidad={!esMinisterio} />
+                <GrupoAsistencia titulo="Ausentes" filas={ausentes} mostrarModalidad={false} />
+              </>
+            )}
           </View>
         )}
       </ScrollView>

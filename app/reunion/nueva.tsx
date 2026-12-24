@@ -3,16 +3,15 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MarcaAsistencia } from "../../components/MarcaAsistencia";
-import Motion, { FadeIn } from "react-native-reanimated";
-import { pulsoSeleccion } from "../../components/Movimiento";
+import Motion, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { EstadoVacio } from "../../components/EstadoVacio";
+import { Pulsable, pulsoSeleccion } from "../../components/Movimiento";
 import { confirmarGuardado } from "../../components/Confirmacion";
 import {
-  ActivityIndicator,
   Alert,
   Animated,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   Text,
@@ -21,7 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RichTextEditor } from "../../components/RichTextEditor";
-import { Body, Button, Card, Field, Label, Muted, Screen } from "../../components/ui";
+import { Body, Button, Card, Field, Label, Muted, Screen, Skeleton } from "../../components/ui";
 import { dateToFecha, fechaLabel, fechaToDate, formatMoneda, todayISO } from "../../lib/date";
 import { estaVacio } from "../../lib/richText";
 import { colors, fonts } from "../../lib/theme";
@@ -161,6 +160,7 @@ export default function NuevaReunion() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const pager = useRef<ScrollViewInstance>(null);
+  const datos = useRef<ScrollViewInstance>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
   const [pestana, setPestana] = useState(0);
   const irA = (i: number) => {
@@ -299,7 +299,10 @@ export default function NuevaReunion() {
   // no tiene asistencia (se sumó después) arranca ausente.
   const presenteDe = (mid: string) => presentes[mid] ?? !editandoId;
   const toggle = (mid: string) => {
-    if (!presenteDe(mid)) pulsoSeleccion();
+    if (!presenteDe(mid)) {
+      pulsoSeleccion();
+      setSuspension(null);
+    }
     setTocado(true);
     setPresentes((p) => ({ ...p, [mid]: !presenteDe(mid) }));
   };
@@ -308,7 +311,30 @@ export default function NuevaReunion() {
   const marcarTodos = (presente: boolean) => {
     if (presente && roster.some(f => !presenteDe(f.miembro_id))) pulsoSeleccion();
     setTocado(true);
+    setSuspension(null);
     setPresentes(Object.fromEntries(roster.map((f) => [f.miembro_id, presente])));
+  };
+
+  // Reunión suspendida (solo discipulados): todos ausentes de un toque y, si el
+  // tema está vacío, queda escrito para que se distinga en el historial. No es
+  // un estado en la base: se guarda como una reunión con todos ausentes. Se
+  // recuerda lo que había antes para poder deshacerlo sin perder lo marcado.
+  const [suspension, setSuspension] = useState<{
+    presentes: Record<string, boolean>;
+    tema: string;
+  } | null>(null);
+  const suspender = () => {
+    pulsoSeleccion();
+    setSuspension({ presentes, tema });
+    setTocado(true);
+    setPresentes(Object.fromEntries(roster.map((f) => [f.miembro_id, false])));
+    if (!tema.trim()) setTema("Reunión suspendida");
+  };
+  const deshacerSuspension = () => {
+    if (!suspension) return;
+    setPresentes(suspension.presentes);
+    if (tema === "Reunión suspendida") setTema(suspension.tema);
+    setSuspension(null);
   };
 
   const modalidadPorDefecto: ModalidadMiembro = modalidad === "virtual" ? "virtual" : "presencial";
@@ -399,17 +425,16 @@ export default function NuevaReunion() {
       Alert.alert("Fecha inválida", "Usá el formato AAAA-MM-DD.");
       return;
     }
-    if (esFutura) {
-      Alert.alert("Fecha futura", "Solo se registran reuniones que ya ocurrieron: elegí hoy o una fecha anterior.");
-      return;
-    }
-    if (idPisado) {
-      Alert.alert(
-        "Fecha ocupada",
-        editandoId
-          ? "Esa fecha ya tiene otra reunión registrada. Elegí otra fecha."
-          : "Esa fecha ya tiene una reunión registrada. Abrila para editarla en vez de cargar otra."
-      );
+    // Fecha futura, fecha ocupada y montos mal escritos ya se explican junto a
+    // su campo, en la pestaña Datos: se vuelve ahí en vez de abrir un diálogo.
+    const montoInvalido =
+      !Number.isFinite(montoPresencial) ||
+      !Number.isFinite(montoVirtual) ||
+      montoPresencial < 0 ||
+      montoVirtual < 0;
+    if (esFutura || idPisado || montoInvalido) {
+      irA(0);
+      datos.current?.scrollTo({ y: 0, animated: true });
       return;
     }
     if (!grupoId) {
@@ -419,15 +444,6 @@ export default function NuevaReunion() {
           ? "No se pudo determinar el ministerio de la reunión."
           : "No se pudo determinar el discipulado de la reunión."
       );
-      return;
-    }
-    if (
-      !Number.isFinite(montoPresencial) ||
-      !Number.isFinite(montoVirtual) ||
-      montoPresencial < 0 ||
-      montoVirtual < 0
-    ) {
-      Alert.alert("Ofrenda inválida", "Ingresá montos en números, sin signos (por ejemplo 1500 o 1500,50).");
       return;
     }
     const asistencias: AsistenciaInput[] = roster.map((f) => ({
@@ -473,18 +489,47 @@ export default function NuevaReunion() {
 
   if (editandoId && cargandoReunion) {
     return (
-      <Screen className="items-center justify-center">
+      <Screen>
         <Stack.Screen options={{ title: "Editar reunión" }} />
-        <ActivityIndicator size="large" color={colors.primary} />
+        <View className="p-4 pt-6">
+          <Skeleton width={70} height={11} />
+          <Skeleton height={50} radius={12} style={{ marginTop: 8 }} />
+          <Skeleton width={110} height={11} style={{ marginTop: 22 }} />
+          <Skeleton height={50} radius={12} style={{ marginTop: 8 }} />
+          <Skeleton width={80} height={11} style={{ marginTop: 22 }} />
+          <View className="mt-2 flex-row gap-3">
+            <Skeleton height={50} radius={12} style={{ flex: 1 }} />
+            <Skeleton height={50} radius={12} style={{ flex: 1 }} />
+          </View>
+        </View>
       </Screen>
     );
   }
 
   if (editandoId && !reunion) {
     return (
-      <Screen className="items-center justify-center p-8">
+      <Screen>
         <Stack.Screen options={{ title: "Editar reunión" }} />
-        <Muted>No se encontró la reunión.</Muted>
+        <View className="p-4 pt-6">
+          {(esMinisterio ? reunionMin.isError : reunionDisc.isError) ? (
+            <EstadoVacio
+              icono="cloud-offline-outline"
+              titulo="No pudimos cargar la reunión"
+              detalle="Revisá tu conexión y volvé a intentar."
+              accion={{
+                texto: "Reintentar",
+                ejecutar: () => void (esMinisterio ? reunionMin.refetch() : reunionDisc.refetch()),
+              }}
+            />
+          ) : (
+            <EstadoVacio
+              icono="calendar-clear-outline"
+              titulo="No encontramos la reunión"
+              detalle="Puede que la hayan borrado o que ya no tengas acceso a este grupo."
+              accion={{ texto: "Volver", ejecutar: () => router.back() }}
+            />
+          )}
+        </View>
       </Screen>
     );
   }
@@ -510,12 +555,16 @@ export default function NuevaReunion() {
             {pestanas.map((t, i) => {
               const activa = pestana === i;
               return (
-                <Pressable
+                <Pulsable
                   key={t.titulo}
-                  onPress={() => irA(i)}
+                  tipo="boton"
+                  onPress={() => {
+                    if (!activa) pulsoSeleccion();
+                    irA(i);
+                  }}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: activa }}
-                  className="flex-1 flex-row items-center justify-center gap-1.5 py-3 active:opacity-70"
+                  className="flex-1 flex-row items-center justify-center gap-1.5 py-3"
                 >
                   <Text
                     style={{ fontFamily: fonts.sansSemibold }}
@@ -524,11 +573,11 @@ export default function NuevaReunion() {
                     {t.titulo}
                   </Text>
                   {t.extra ? (
-                    <Text style={{ fontFamily: fonts.sansSemibold }} className="text-xs text-gold">
+                    <Text style={{ fontFamily: fonts.sansSemibold }} className="text-xs text-ink-variant">
                       {t.extra}
                     </Text>
                   ) : null}
-                </Pressable>
+                </Pulsable>
               );
             })}
           </View>
@@ -557,6 +606,7 @@ export default function NuevaReunion() {
           style={{ flex: 1 }}
         >
           <ScrollView
+            ref={datos}
             style={{ width }}
             contentContainerStyle={{ flexGrow: 1, padding: 16, paddingBottom: 24 }}
             showsVerticalScrollIndicator={false}
@@ -571,19 +621,22 @@ export default function NuevaReunion() {
                 size={14}
                 color={colors.tertiary}
               />
-              <Muted className="text-gold">{nombreDueno}</Muted>
+              <Muted numberOfLines={1} style={{ color: colors.onSurfaceVariant }}>{nombreDueno}</Muted>
             </View>
           ) : null}
 
           <Label className="mb-1.5">Fecha</Label>
             <View className="mb-4 flex-row items-center gap-2">
-              <Pressable
+              <Pulsable
+                tipo="boton"
                 onPress={() => setShowPicker(true)}
-                className="flex-1 flex-row items-center justify-between rounded-lg border border-black/10 bg-surface px-4 py-3.5 active:opacity-70"
+                accessibilityRole="button"
+                accessibilityLabel={`Fecha: ${fechaLabel(fecha)}. Tocá para cambiarla.`}
+                className="flex-1 flex-row items-center justify-between rounded-lg border border-black/10 bg-surface px-4 py-3.5"
               >
                 <Body className="capitalize text-ink">{fechaLabel(fecha)}</Body>
                 <Ionicons name="calendar-outline" size={18} color={colors.outline} />
-              </Pressable>
+              </Pulsable>
               <Button title="Hoy" variant="outline" size="sm" onPress={() => setFecha(todayISO())} />
             </View>
             {showPicker && (
@@ -642,10 +695,20 @@ export default function NuevaReunion() {
             {!esMinisterio && (
               <>
                 <Label className="mb-1.5">Modalidad</Label>
-                <View className="mb-4 flex-row gap-2">
+                <View className="mb-4 flex-row gap-2" accessibilityRole="radiogroup">
                   {MODALIDADES.map((m) => (
                     <View key={m} className="flex-1">
-                      <Button title={m} variant={modalidad === m ? "primary" : "outline"} size="sm" onPress={() => elegirModalidad(m)} />
+                      <Button
+                        title={m === "presencial" ? "Presencial" : m === "virtual" ? "Virtual" : "Ambos"}
+                        variant={modalidad === m ? "primary" : "outline"}
+                        size="sm"
+                        onPress={() => {
+                          if (modalidad !== m) pulsoSeleccion();
+                          elegirModalidad(m);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: modalidad === m }}
+                      />
                     </View>
                   ))}
                 </View>
@@ -654,7 +717,9 @@ export default function NuevaReunion() {
 
             <View className="mb-1.5 flex-row items-center justify-between">
               <Label>Ofrenda</Label>
-              <Muted className="text-gold">Total {formatMoneda(ofrendaTotal)}</Muted>
+              <Text style={{ fontFamily: fonts.serifBold, fontSize: 15, color: colors.primary }}>
+                Total {formatMoneda(ofrendaTotal)}
+              </Text>
             </View>
             <View className="flex-row gap-3">
               <View className="flex-1">
@@ -707,11 +772,11 @@ export default function NuevaReunion() {
             {/* La asistencia vive en la otra pestaña: el resumen queda a la vista
                 acá, antes de guardar, para no guardar con todos presentes sin querer */}
             {roster.length > 0 && (
-              <Pressable
+              <Pulsable
                 onPress={() => irA(1)}
                 accessibilityRole="button"
                 accessibilityLabel={`Asistencia: ${totalPresentes} de ${roster.length} presentes. Tocá para revisarla.`}
-                className="mt-2 flex-row items-center gap-3 rounded-lg border border-black/10 bg-surface px-4 py-3.5 active:opacity-70"
+                className="mt-2 flex-row items-center gap-3 rounded-lg border border-black/10 bg-surface px-4 py-3.5"
               >
                 <Ionicons name="people-outline" size={18} color={colors.outline} />
                 <View className="flex-1">
@@ -720,9 +785,47 @@ export default function NuevaReunion() {
                     {totalPresentes} de {roster.length} presentes
                   </Body>
                 </View>
-                <Muted className="text-gold">Revisar</Muted>
-                <Ionicons name="chevron-forward" size={16} color={colors.outline} />
-              </Pressable>
+                <Text style={{ fontFamily: fonts.sansSemibold, fontSize: 13, color: colors.primary }}>Revisar</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.tertiary} />
+              </Pulsable>
+            )}
+
+            {!esMinisterio && roster.length > 0 && (
+              suspension ? (
+                <Motion.View
+                  entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+                  accessibilityLiveRegion="polite"
+                  style={{ marginTop: 12 }}
+                >
+                  <View className="flex-row items-center gap-2 rounded-lg bg-gold-container p-3">
+                  <Ionicons name="pause-circle-outline" size={18} color={colors.onTertiaryContainer} />
+                  <Muted className="flex-1" style={{ color: colors.onTertiaryContainer }}>
+                    Reunión suspendida: todos quedan ausentes.
+                  </Muted>
+                  <Pulsable
+                    tipo="boton"
+                    onPress={deshacerSuspension}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Deshacer reunión suspendida"
+                  >
+                    <Text style={{ fontFamily: fonts.sansSemibold, fontSize: 13, color: colors.onTertiaryContainer }} className="underline">
+                      Deshacer
+                    </Text>
+                  </Pulsable>
+                  </View>
+                </Motion.View>
+              ) : (
+                <View className="mt-3">
+                  <Button
+                    title="Reunión suspendida"
+                    variant="outline"
+                    size="sm"
+                    onPress={suspender}
+                    accessibilityHint="Marca a todos los discípulos como ausentes"
+                  />
+                </View>
+              )
             )}
 
           </ScrollView>
@@ -737,21 +840,36 @@ export default function NuevaReunion() {
           >
             <View className="mb-2.5 flex-row items-center justify-between">
               <Label>Asistencia</Label>
-              <Motion.View key={totalPresentes} entering={FadeIn.duration(140)} accessibilityLiveRegion="polite">
-                <Muted className="text-gold">{totalPresentes}/{roster.length} presentes</Muted>
+              <Motion.View
+                key={totalPresentes}
+                entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
+                accessibilityLiveRegion="polite"
+              >
+                <Text style={{ fontFamily: fonts.sansSemibold, fontSize: 13, color: colors.primary }}>
+                  {totalPresentes} de {roster.length} presentes
+                </Text>
               </Motion.View>
             </View>
 
             {cargandoRoster ? (
-              <Muted>{esMinisterio ? "Cargando integrantes…" : "Cargando discípulos…"}</Muted>
-            ) : roster.length === 0 ? (
-              <Card>
-                <Muted>
-                  {esMinisterio
-                    ? "Este ministerio no tiene integrantes. Sumalos desde el detalle del ministerio."
-                    : "Este grupo no tiene discípulos. Agregalos desde el detalle del discipulado."}
-                </Muted>
+              <Card className="px-3.5 py-1">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <View key={i} className="flex-row items-center gap-3 py-3">
+                    <Skeleton width={34} height={34} radius={17} />
+                    <Skeleton width="50%" height={13} />
+                  </View>
+                ))}
               </Card>
+            ) : roster.length === 0 ? (
+              <EstadoVacio
+                icono="people-outline"
+                titulo={esMinisterio ? "El ministerio no tiene integrantes" : "El grupo no tiene discípulos"}
+                detalle={
+                  esMinisterio
+                    ? "Sumalos desde el detalle del ministerio, en Integrantes, y volvé a registrar la reunión."
+                    : "Agregalos desde el detalle del discipulado, en Discípulos, y volvé a registrar la reunión."
+                }
+              />
             ) : (
               <>
                 <Field
@@ -769,12 +887,16 @@ export default function NuevaReunion() {
                     {FILTROS.map(({ valor, titulo }) => {
                       const sel = filtro === valor;
                       return (
-                        <Pressable
+                        <Pulsable
                           key={valor}
-                          onPress={() => setFiltro(valor)}
+                          tipo="boton"
+                          onPress={() => {
+                            if (!sel) pulsoSeleccion();
+                            setFiltro(valor);
+                          }}
                           accessibilityRole="button"
                           accessibilityState={{ selected: sel }}
-                          className={`rounded-full px-3 py-1.5 active:opacity-70 ${sel ? "bg-navy" : "bg-surface-mid"}`}
+                          className={`rounded-full px-3 py-1.5 ${sel ? "bg-navy" : "bg-surface-mid"}`}
                         >
                           <Text
                             style={{ fontFamily: fonts.sansSemibold }}
@@ -782,32 +904,47 @@ export default function NuevaReunion() {
                           >
                             {titulo}
                           </Text>
-                        </Pressable>
+                        </Pulsable>
                       );
                     })}
                   </View>
                   <View className="flex-row gap-4">
-                    <Pressable onPress={() => marcarTodos(true)} hitSlop={8} className="active:opacity-60">
+                    <Pulsable tipo="boton" onPress={() => marcarTodos(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Marcar a todos presentes">
                       <Text style={{ fontFamily: fonts.sansSemibold }} className="text-[13px] text-navy underline">
                         Marcar todos
                       </Text>
-                    </Pressable>
-                    <Pressable onPress={() => marcarTodos(false)} hitSlop={8} className="active:opacity-60">
+                    </Pulsable>
+                    <Pulsable tipo="boton" onPress={() => marcarTodos(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Marcar a todos ausentes">
                       <Text style={{ fontFamily: fonts.sansSemibold }} className="text-[13px] text-navy underline">
                         Ninguno
                       </Text>
-                    </Pressable>
+                    </Pulsable>
                   </View>
                 </View>
 
                 {visibles.length === 0 ? (
-                  <Muted>
-                    {busqueda.trim()
-                      ? `Nadie coincide con “${busqueda.trim()}”.`
-                      : filtro === "presentes"
-                        ? "No hay nadie marcado como presente."
-                        : "No hay ausentes."}
-                  </Muted>
+                  <EstadoVacio
+                    icono={busqueda.trim() ? "search-outline" : "people-outline"}
+                    titulo={
+                      busqueda.trim()
+                        ? "Sin coincidencias"
+                        : filtro === "presentes"
+                          ? "Nadie marcado como presente"
+                          : "No hay ausentes"
+                    }
+                    detalle={
+                      busqueda.trim()
+                        ? `Nadie de la lista coincide con «${busqueda.trim()}».`
+                        : "El contador y lo que se guarda siguen contando a toda la lista."
+                    }
+                    accion={{
+                      texto: "Ver a todos",
+                      ejecutar: () => {
+                        setBusqueda("");
+                        setFiltro("todos");
+                      },
+                    }}
+                  />
                 ) : (
                   <View className="overflow-hidden rounded-lg border border-black/10 bg-surface">
                     {visibles.map((f, i) => {
@@ -820,11 +957,12 @@ export default function NuevaReunion() {
                             presente ? "bg-navy/5" : ""
                           }`}
                         >
-                          <Pressable
+                          <Pulsable
                             onPress={() => toggle(f.miembro_id)}
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: presente }}
-                            className="flex-1 flex-row items-center gap-3 py-3 pl-3.5 active:opacity-70"
+                            accessibilityLabel={`${f.nombre} ${f.apellido ?? ""}`.trim()}
+                            className="flex-1 flex-row items-center gap-3 py-3 pl-3.5"
                           >
                             <MarcaAsistencia presente={presente} nombre={f.nombre} />
                             <View className="flex-1">
@@ -837,18 +975,19 @@ export default function NuevaReunion() {
                                 <Muted>Dado de baja de la iglesia</Muted>
                               ) : null}
                             </View>
-                          </Pressable>
+                          </Pulsable>
 
                           {/* Presencial vs. virtual por persona (discipulado presencial/ambos): un toque alterna */}
                           {presente && permiteElegirModalidad && (
-                            <Pressable
+                            <Pulsable
+                              tipo="boton"
                               onPress={() =>
                                 setModalidadMiembro(f.miembro_id, mod === "virtual" ? "presencial" : "virtual")
                               }
                               hitSlop={6}
                               accessibilityRole="button"
-                              accessibilityLabel={`${mod === "virtual" ? "Virtual" : "Presencial"}, tocá para cambiar`}
-                              className="flex-row items-center gap-1 rounded-full bg-surface-mid px-2.5 py-1 active:opacity-70"
+                              accessibilityLabel={`${f.nombre}: ${mod === "virtual" ? "virtual" : "presencial"}, tocá para cambiar`}
+                              className="flex-row items-center gap-1 rounded-full bg-surface-mid px-2.5 py-1"
                             >
                               <Ionicons
                                 name={mod === "virtual" ? "videocam-outline" : "business-outline"}
@@ -858,7 +997,7 @@ export default function NuevaReunion() {
                               <Text style={{ fontFamily: fonts.sansSemibold }} className="text-xs text-ink-variant">
                                 {mod === "virtual" ? "Virtual" : "Presencial"}
                               </Text>
-                            </Pressable>
+                            </Pulsable>
                           )}
                         </View>
                       );
