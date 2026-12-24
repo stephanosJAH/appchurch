@@ -1,4 +1,5 @@
 import { confirmarGuardado } from "../components/Confirmacion";
+import { EliminarCuentaFila } from "../components/EliminarCuenta";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
@@ -281,6 +282,8 @@ export default function MisDatos() {
         Tu discipulador y los administradores siempre ven estos datos. En el directorio de
         la iglesia se publican tu nombre y tu cumpleaños, y el teléfono solo si lo permitís.
       </Muted>
+
+      <EliminarCuentaFila />
     </KeyboardScrollView>
   );
 }

@@ -10,7 +10,6 @@ import { Alert, Image, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
-import { EliminarCuentaButton } from "../../components/EliminarCuenta";
 import { FotoMinisterio } from "../../components/FotoMinisterio";
 import { FotoPerfil, FotoPerfilEditable } from "../../components/FotoPerfil";
 import { VersionApp } from "../../components/VersionApp";
@@ -244,6 +243,7 @@ export default function Perfil() {
       {enFoco && <StatusBar style="light" />}
       <View style={{ height: insets.top, backgroundColor: acuarela.medianoche }} />
       <ScrollPortada
+        overScrollMode="never"
         barra={{
           titulo: profile?.nombre_completo || "Perfil", fin: 158,
           imagen: <FotoPerfil size={30} nombre={profile?.nombre_completo} fotoPath={profile?.foto_path} />,
@@ -401,10 +401,8 @@ export default function Perfil() {
             </Seccion>
           )}
 
+          {/* «Eliminar mi cuenta» vive al pie de Mis datos personales. */}
           <Button title="Cerrar sesión" variant="danger" onPress={confirmSignOut} />
-          <View className="mt-3">
-            <EliminarCuentaButton />
-          </View>
 
           {/* Crédito del desarrollador. URL fija y https, pero igual pasa por
               abrirAdjunto() como todo Linking de la app. */}
