@@ -1,16 +1,15 @@
 import { Pulsable } from "./Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { SectionList, type SectionListRenderItem, Linking, View } from "react-native";
+import { SectionList, type SectionListRenderItem, View } from "react-native";
 import { agruparPorApellido } from "../lib/agruparPorApellido";
+import { abrirWhatsApp, llamar } from "../lib/contacto";
 import { diasHastaCumple, formatCumple } from "../lib/date";
 import { useDirectorio } from "../lib/queries/directorio";
 import { urlFotoPerfil } from "../lib/storage";
 import { acuarela, colors, fonts } from "../lib/theme";
 import { DirectorioEntry } from "../lib/types";
 import { Avatar, Body, Button, Card, Field, Muted, SkeletonRows } from "./ui";
-
-const soloDigitos = (tel: string) => tel.replace(/\D/g, "");
 
 // Lista del directorio: nombre, cumpleaños y contacto (llamar / WhatsApp).
 // Visible para todo miembro activo (RLS de la vista `directorio`). Se usa tanto
@@ -26,9 +25,6 @@ export function DirectorioList({ sobreAzul = false }: { sobreAzul?: boolean }) {
   }, [personas, q]);
 
   const secciones = useMemo(() => agruparPorApellido(filtradas), [filtradas]);
-
-  const llamar = (tel: string) => Linking.openURL(`tel:${tel}`).catch(() => {});
-  const whatsapp = (tel: string) => Linking.openURL(`https://wa.me/${soloDigitos(tel)}`).catch(() => {});
 
   const renderItem: SectionListRenderItem<DirectorioEntry> = ({ item: p, index, section }) => {
     const ultima = index === section.data.length - 1;
@@ -56,7 +52,7 @@ export function DirectorioList({ sobreAzul = false }: { sobreAzul?: boolean }) {
               <Pulsable
                 accessibilityRole="button"
                 accessibilityLabel={`Enviar WhatsApp a ${nombre}`}
-                onPress={() => whatsapp(p.telefono!)}
+                onPress={() => abrirWhatsApp(p.telefono!)}
                 hitSlop={6}
                 className="h-10 w-10 items-center justify-center rounded-full bg-surface-mid active:opacity-70"
               >

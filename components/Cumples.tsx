@@ -1,16 +1,22 @@
 import { Ionicons } from "@expo/vector-icons";
-import { View } from "react-native";
-import { diasHastaCumple, etiquetaCumple, fechaToDate, formatCumple } from "../lib/date";
-import { colors } from "../lib/theme";
+import { useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { ContactoCumple } from "./ContactoCumple";
+import { Pulsable } from "./Movimiento";
+import { diasHastaCumple, etiquetaCumple, fechaToDate, formatCumple, formatFechaCorta } from "../lib/date";
+import { cardShadow, colors, fonts } from "../lib/theme";
 import { Body, Card, Chip, Label, LinkAction, Muted, SkeletonRows } from "./ui";
 
 // Forma mínima para calcular/mostrar cumpleaños. La satisfacen tanto `Miembro`
-// (participaciones) como `DirectorioEntry` (vista directorio).
+// (participaciones) como `DirectorioEntry` (vista directorio). `telefono` y
+// `foto_path` son para el modal de contacto que abre cada fila.
 export type PersonaCumple = {
   id: string;
   nombre: string;
   apellido: string | null;
   fecha_nacimiento: string | null;
+  telefono?: string | null;
+  foto_path?: string | null;
 };
 
 export type CumpleItem = { miembro: PersonaCumple; dias: number };
@@ -51,6 +57,7 @@ export function cumplesDelMes(
 
 // `etiqueta` sobreescribe la cuenta regresiva del chip; con `null` no se dibuja
 // (en la vista del mes los cumpleaños que ya pasaron dirían "en 340 días").
+// Tocar la fila abre el contacto (components/ContactoCumple.tsx).
 export function CumpleRow({
   miembro,
   dias,
@@ -63,7 +70,15 @@ export function CumpleRow({
   const nombre = `${miembro.nombre} ${miembro.apellido ?? ""}`.trim();
   const hoy = dias <= 0;
   const chip = etiqueta === undefined ? etiquetaCumple(dias) : etiqueta;
+  const [abierto, setAbierto] = useState(false);
   return (
+    <>
+    <Pulsable
+      onPress={() => setAbierto(true)}
+      accessibilityRole="button"
+      accessibilityLabel={[nombre, formatCumple(miembro.fecha_nacimiento), chip].filter(Boolean).join(", ")}
+      accessibilityHint="Abre su contacto"
+    >
     <Card className="flex-row items-center gap-3 py-3.5">
       <View
         className="h-10 w-10 items-center justify-center rounded-full"
@@ -79,6 +94,56 @@ export function CumpleRow({
       </View>
       {chip ? <Chip tone={hoy ? "gold" : "neutral"}>{chip}</Chip> : null}
     </Card>
+    </Pulsable>
+    <ContactoCumple persona={abierto ? miembro : null} onCerrar={() => setAbierto(false)} />
+    </>
+  );
+}
+
+function CumplesPortada({ items }: { items: CumpleItem[] }) {
+  // Un solo modal para toda la tarjeta: el de la persona tocada.
+  const [elegida, setElegida] = useState<PersonaCumple | null>(null);
+  return (
+    <>
+    <Card style={[cardShadow, { paddingHorizontal: 16, paddingVertical: 2, backgroundColor: colors.surfaceContainerLowest }]}>
+      {items.map(({ miembro, dias }, index) => {
+        const hoy = dias === 0;
+        const nombre = `${miembro.nombre} ${miembro.apellido ?? ""}`.trim();
+        const iniciales = [miembro.nombre, miembro.apellido]
+          .map((parte) => parte?.trim().charAt(0)).join("").toUpperCase();
+        return (
+          <Pulsable
+            key={miembro.id}
+            onPress={() => setElegida(miembro)}
+            accessibilityRole="button"
+            accessibilityLabel={[nombre, hoy ? "cumple hoy" : etiquetaCumple(dias)].join(", ")}
+            accessibilityHint="Abre su contacto"
+            className="flex-row items-center gap-3 py-3"
+            style={{ borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderColor: colors.outlineVariant }}
+          >
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="h-11 w-11 items-center justify-center rounded-full"
+              style={{ backgroundColor: hoy ? colors.cumple : "#f3e0e7" }}
+            >
+              <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: fonts.sansBold, fontSize: 16, color: hoy ? colors.onPrimary : colors.primary }}>
+                {iniciales}
+              </Text>
+            </View>
+            <View className="flex-1">
+              <Text style={{ fontFamily: fonts.sansBold, fontSize: 17, color: colors.primary }}>{nombre}</Text>
+              {miembro.fecha_nacimiento ? <Muted>{formatFechaCorta(miembro.fecha_nacimiento)}</Muted> : null}
+            </View>
+            {hoy ? <Chip tone="gold">Hoy</Chip> : (
+              <Muted style={{ maxWidth: "35%", textAlign: "right", color: colors.primary }}>{etiquetaCumple(dias)}</Muted>
+            )}
+          </Pulsable>
+        );
+      })}
+    </Card>
+    <ContactoCumple persona={elegida} onCerrar={() => setElegida(null)} />
+    </>
   );
 }
 
@@ -97,6 +162,7 @@ export function CumplesSection({
   cargando,
   max,
   onVerTodos,
+  agrupados = false,
 }: {
   miembros: (PersonaCumple | undefined | null)[];
   titulo?: string;
@@ -105,6 +171,7 @@ export function CumplesSection({
   cargando?: boolean;
   max?: number;
   onVerTodos?: () => void;
+  agrupados?: boolean;
 }) {
   const items = proximosCumples(miembros, dentroDe);
   if (items.length === 0 && !cargando) return null;
@@ -118,6 +185,8 @@ export function CumplesSection({
       </View>
       {items.length === 0 ? (
         <SkeletonRows count={2} accesorio={72} />
+      ) : agrupados ? (
+        <CumplesPortada items={visibles} />
       ) : (
         <View className="gap-2.5">
           {visibles.map(({ miembro, dias }) => (
