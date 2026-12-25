@@ -1,11 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Alert, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { confirmarGuardado } from "../components/Confirmacion";
-import { ErrorCarga, EstadoVacio } from "../components/EstadoVacio";
+import { ErrorCarga, EstadoVacio, SinResultados } from "../components/EstadoVacio";
 import { Pulsable } from "../components/Movimiento";
 import {
   Avatar,
@@ -22,7 +22,7 @@ import {
 } from "../components/ui";
 import { dateToFecha, fechaLabel, fechaToDate, formatFechaCorta } from "../lib/date";
 import {
-  CandidatoMiembro,
+  useBuscarPadronParaAprobar,
   useCandidatosParaPerfil,
   usePendientes,
   useResolverIdentidad,
@@ -41,6 +41,9 @@ import { Profile, Sexo } from "../lib/types";
 // camino para habilitar sin resolver quién es.
 
 const entrada = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
+// Para buscar sin que importen mayúsculas ni tildes ("jose" encuentra "José").
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Los pasos (lista → candidatos → ficha nueva) viven en la misma ruta: el botón
 // atrás de Android vuelve al paso anterior en vez de salir de la pantalla.
@@ -112,6 +115,15 @@ export default function Aprobaciones() {
   const insets = useSafeAreaInsets();
   const { data: pendientes = [], isPending, isError, refetch } = usePendientes();
   const [resolviendo, setResolviendo] = useState<Profile | null>(null);
+  // La búsqueda queda puesta al volver de identificar a alguien.
+  const [busqueda, setBusqueda] = useState("");
+  const visibles = useMemo(() => {
+    const t = sinTildes(busqueda.trim());
+    if (!t) return pendientes;
+    return pendientes.filter((p) =>
+      sinTildes(`${p.nombre_completo ?? ""} ${p.username ?? ""}`).includes(t)
+    );
+  }, [pendientes, busqueda]);
 
   if (resolviendo) {
     return <ResolverIdentidad profile={resolviendo} onVolver={() => setResolviendo(null)} />;
@@ -122,6 +134,8 @@ export default function Aprobaciones() {
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <View className="mb-2 px-1">
           <Label>Cuentas pendientes{isPending ? "" : ` · ${pendientes.length}`}</Label>
@@ -142,8 +156,23 @@ export default function Aprobaciones() {
             <Muted className="mb-3 px-1">
               Tocá una cuenta para identificar a la persona y habilitarla.
             </Muted>
+            <Field
+              icon="search-outline"
+              placeholder="Buscar por nombre o usuario"
+              value={busqueda}
+              onChangeText={setBusqueda}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              accessibilityLabel="Buscar cuentas pendientes por nombre o usuario"
+              rightIcon={busqueda ? "close-circle" : undefined}
+              onRightIconPress={() => setBusqueda("")}
+            />
+            {visibles.length === 0 ? (
+              <SinResultados limpiar={() => setBusqueda("")} />
+            ) : (
             <Card className="px-4 py-0">
-              {pendientes.map((p, i) => (
+              {visibles.map((p, i) => (
                 <Pulsable
                   key={p.id}
                   onPress={() => setResolviendo(p)}
@@ -167,6 +196,7 @@ export default function Aprobaciones() {
                 </Pulsable>
               ))}
             </Card>
+            )}
           </>
         )}
       </ScrollView>
@@ -174,20 +204,76 @@ export default function Aprobaciones() {
   );
 }
 
-// Candidatos del padrón para una cuenta pendiente + fallback de ficha nueva.
+// Una ficha del padrón que puede ser la de esta cuenta: viene de los
+// candidatos automáticos o de la búsqueda.
+type FichaPadron = {
+  id: string;
+  nombre: string;
+  apellido: string | null;
+  telefono_parcial: string | null;
+  activo?: boolean;
+};
+
+function FilaFicha({
+  ficha,
+  primera,
+  cargando,
+  bloqueada,
+  onEnlazar,
+}: {
+  ficha: FichaPadron;
+  primera: boolean;
+  cargando: boolean;
+  bloqueada: boolean;
+  onEnlazar: () => void;
+}) {
+  const nombre = `${ficha.nombre} ${ficha.apellido ?? ""}`.trim();
+  return (
+    <View
+      className="flex-row items-center gap-3 py-3.5"
+      style={primera ? undefined : { borderTopWidth: 1, borderTopColor: colors.hairline }}
+    >
+      <Avatar name={ficha.nombre} size={38} tone={ficha.activo === false ? "gold" : "navy"} />
+      <View className="flex-1">
+        <Body className="text-ink" numberOfLines={1}>
+          {nombre}
+        </Body>
+        {ficha.telefono_parcial ? (
+          <View className="mt-0.5 flex-row items-center gap-1">
+            <Ionicons name="call-outline" size={13} color={colors.outline} />
+            <Muted>{ficha.telefono_parcial}</Muted>
+          </View>
+        ) : null}
+        {/* Se muestra igual (0022/0049): si volvió, se enlaza y un admin la reactiva */}
+        {ficha.activo === false ? <Muted>Dado de baja de la iglesia</Muted> : null}
+      </View>
+      <Button
+        title="Es esta persona"
+        size="sm"
+        variant="outline"
+        onPress={onEnlazar}
+        loading={cargando}
+        disabled={bloqueada}
+        accessibilityLabel={`Es ${nombre}: enlazar y habilitar`}
+      />
+    </View>
+  );
+}
+
+// Candidatos del padrón para una cuenta pendiente, búsqueda libre en el padrón
+// (por si la ficha no salió entre los candidatos) y fallback de ficha nueva.
 function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: () => void }) {
   const insets = useSafeAreaInsets();
-  const {
-    data: candidatos = [],
-    isPending,
-    isError,
-    refetch,
-  } = useCandidatosParaPerfil(profile.id);
+  const sugeridos = useCandidatosParaPerfil(profile.id);
+  const [busqueda, setBusqueda] = useState("");
+  const texto = busqueda.trim();
+  const buscando = texto.length >= 2;
+  const resultados = useBuscarPadronParaAprobar(busqueda);
   const resolver = useResolverIdentidad();
   const [creandoFicha, setCreandoFicha] = useState(false);
   useVolverConAtras(creandoFicha ? () => setCreandoFicha(false) : onVolver);
 
-  const enlazar = (c: CandidatoMiembro) => {
+  const enlazar = (c: FichaPadron) => {
     const nombreCompleto = `${c.nombre} ${c.apellido ?? ""}`.trim();
     Alert.alert(
       "Confirmar identidad",
@@ -222,67 +308,79 @@ function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: 
       ? resolver.variables.miembroId
       : null;
 
+  // Con texto escrito manda la búsqueda; sin texto, los candidatos automáticos.
+  const consulta = buscando ? resultados : sugeridos;
+  const lista: FichaPadron[] = consulta.data ?? [];
+  const cargando = consulta.isPending && !consulta.isError;
+
   return (
     <Screen>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingTop: 12, paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <Volver texto="Volver a la lista" onPress={onVolver} />
         <CuentaPendiente profile={profile} />
 
         <View className="mb-2 mt-6 px-1">
-          <Label>Candidatos del padrón</Label>
+          <Label>{buscando ? "Búsqueda en el padrón" : "Candidatos del padrón"}</Label>
         </View>
 
-        {isPending ? (
+        <Field
+          icon="search-outline"
+          placeholder="Buscar en el padrón por nombre o teléfono"
+          value={busqueda}
+          onChangeText={setBusqueda}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="search"
+          accessibilityLabel="Buscar en el padrón por nombre o teléfono"
+          rightIcon={busqueda ? "close-circle" : undefined}
+          onRightIconPress={() => setBusqueda("")}
+        />
+
+        {cargando ? (
           <FilasCargando cantidad={2} />
-        ) : isError ? (
+        ) : consulta.isError ? (
           // Sin respuesta del padrón no se ofrece crear la ficha: sería empujar
           // a duplicar a alguien que quizá ya está cargado.
-          <ErrorCarga reintentar={() => void refetch()} />
+          <ErrorCarga reintentar={() => void consulta.refetch()} />
         ) : (
-          <Animated.View entering={entrada}>
-            {candidatos.length > 0 ? (
+          <Animated.View key={buscando ? "busqueda" : "sugeridos"} entering={entrada}>
+            {lista.length > 0 ? (
               <>
-                <Muted className="mb-3 px-1">¿Es alguna de estas personas del padrón?</Muted>
-                <Card className="px-4 py-0">
-                  {candidatos.map((c, i) => (
-                    <View
+                <Muted className="mb-3 px-1">
+                  {buscando
+                    ? `Fichas que coinciden con «${texto}». Quien ya tiene cuenta no aparece.`
+                    : "¿Es alguna de estas personas? Si no la ves, buscala por nombre o teléfono."}
+                </Muted>
+                <Card className="px-4 py-0" style={consulta.isFetching ? { opacity: 0.6 } : undefined}>
+                  {lista.map((c, i) => (
+                    <FilaFicha
                       key={c.id}
-                      className="flex-row items-center gap-3 py-3.5"
-                      style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.hairline } : undefined}
-                    >
-                      <Avatar name={c.nombre} size={38} />
-                      <View className="flex-1">
-                        <Body className="text-ink" numberOfLines={1}>
-                          {`${c.nombre} ${c.apellido ?? ""}`.trim()}
-                        </Body>
-                        {c.telefono_parcial ? (
-                          <View className="mt-0.5 flex-row items-center gap-1">
-                            <Ionicons name="call-outline" size={13} color={colors.outline} />
-                            <Muted>{c.telefono_parcial}</Muted>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Button
-                        title="Es esta persona"
-                        size="sm"
-                        variant="outline"
-                        onPress={() => enlazar(c)}
-                        loading={enlazandoId === c.id}
-                        disabled={resolver.isPending}
-                        accessibilityLabel={`Es ${c.nombre}: enlazar y habilitar`}
-                      />
-                    </View>
+                      ficha={c}
+                      primera={i === 0}
+                      cargando={enlazandoId === c.id}
+                      bloqueada={resolver.isPending}
+                      onEnlazar={() => enlazar(c)}
+                    />
                   ))}
                 </Card>
               </>
+            ) : buscando ? (
+              <EstadoVacio
+                icono="search-outline"
+                titulo="Sin coincidencias"
+                detalle={`Nadie del padrón sin cuenta coincide con «${texto}». Probá con el apellido o el teléfono, o cargá su ficha nueva.`}
+                accion={{ texto: "Ver los candidatos sugeridos", ejecutar: () => setBusqueda("") }}
+              />
             ) : (
               <EstadoVacio
                 icono="search-outline"
-                titulo="No está en el padrón"
-                detalle="No encontramos a nadie parecido. Cargá su ficha nueva para habilitar la cuenta."
+                titulo="Sin candidatos sugeridos"
+                detalle="No encontramos a nadie parecido al nombre con que se registró. Buscala arriba por nombre o teléfono antes de cargar una ficha nueva."
               />
             )}
 
@@ -293,12 +391,12 @@ function ResolverIdentidad({ profile, onVolver }: { profile: Profile; onVolver: 
                 "crear" antes de saber si ya existe es justo cómo se llega a la
                 ficha duplicada que 0018 vino a evitar. */}
             <View className="mt-6">
-              {candidatos.length > 0 ? (
+              {lista.length > 0 ? (
                 <Muted className="mb-2 px-1">¿No es ninguna de estas personas?</Muted>
               ) : null}
               <Button
                 title="Crear ficha nueva"
-                variant={candidatos.length > 0 ? "outline" : "primary"}
+                variant={lista.length > 0 ? "outline" : "primary"}
                 icon="person-add-outline"
                 onPress={() => setCreandoFicha(true)}
                 disabled={resolver.isPending}

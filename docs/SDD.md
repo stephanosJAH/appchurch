@@ -560,6 +560,7 @@ RLS de las tablas que consultan (y evitar recursión de policies).
 | `guardar_mis_datos(…)` | `es_miembro_activo()` + `auth.uid()` | Editar la ficha propia. **Update-only** desde `0018`: sin ficha enlazada da error, no crea duplicado. Nunca toca `notas` |
 | `guardar_notas_miembro(…)` | `es_admin() or es_discipulador_del_miembro()` | La contracara exacta: escribe **solo** `notas` |
 | `candidatos_para_perfil(profile)` | `es_obrero()` | Buscar en el padrón quién puede ser esta cuenta. Ranking `pg_trgm` por nombre + match de últimos 8 dígitos del teléfono. Devuelve el teléfono **enmascarado** |
+| `buscar_padron_para_aprobar(texto)` | `es_obrero()` | Búsqueda libre (`0049`) para cuando la ficha no salió entre los candidatos. Mismo puntaje que `candidatos_para_ministerio` (piso 0.2), excluye fichas ya enlazadas, **incluye** a los dados de baja (devuelve `activo`). Teléfono enmascarado |
 | `resolver_identidad_pendiente(…)` | `es_obrero()` + trigger | Enlazar (o crear) la ficha **y** activar a `miembro`, atómicamente |
 | `mi_grupo()` | `es_miembro_activo()` + `auth.uid()` | Los grupos donde uno **participa** (la RLS de `discipulados` solo deja pasar al líder y al admin) |
 | `reuniones_de_mi_grupo(grupo)` | Participación activa en ese grupo | Historial visto por un discípulo: **solo** fecha, tema y presentes |
@@ -904,6 +905,8 @@ aparecer fichas duplicadas de la misma persona).
                   · ranking pg_trgm sobre nombre + match de últimos 8 dígitos
                   · excluye fichas ya enlazadas
                   · teléfono enmascarado: "••••4444"
+                  · si no está, la busca por nombre o teléfono:
+                    RPC buscar_padron_para_aprobar(texto) (0049)
  7. Obrero      → elige "es esta persona"  ó  "cargar ficha nueva"
  8. Postgres    → RPC resolver_identidad_pendiente (atómico)
                   · valida es_obrero()

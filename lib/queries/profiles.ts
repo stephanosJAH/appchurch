@@ -151,6 +151,33 @@ export function useCandidatosParaPerfil(profileId: string | null, enabled = true
   });
 }
 
+// Búsqueda libre en el padrón al aprobar (RPC buscar_padron_para_aprobar, 0049):
+// para cuando la ficha no salió entre los candidatos automáticos. Incluye a los
+// dados de baja (`activo = false`) a propósito, como 0018. La RPC exige 2
+// caracteres; acá se replica para no disparar la llamada al primer tecleo.
+export type ResultadoPadron = Omit<CandidatoMiembro, "similitud"> & {
+  activo: boolean;
+  similitud: number;
+};
+
+export function useBuscarPadronParaAprobar(texto: string) {
+  const busqueda = texto.trim();
+  return useQuery({
+    queryKey: [...profilesKeys.all, "buscar-padron", busqueda] as const,
+    enabled: busqueda.length >= 2,
+    // Mientras llega la respuesta de la tecla nueva se ven los resultados de la
+    // anterior, atenuados, en vez de un parpadeo de carga por cada letra.
+    placeholderData: (anterior) => anterior,
+    queryFn: async (): Promise<ResultadoPadron[]> => {
+      const { data, error } = await supabase.rpc("buscar_padron_para_aprobar", {
+        p_texto: busqueda,
+      });
+      if (error) throw error;
+      return (data ?? []) as ResultadoPadron[];
+    },
+  });
+}
+
 export type ResolverIdentidadInput =
   | { profileId: string; miembroId: string }
   | {
