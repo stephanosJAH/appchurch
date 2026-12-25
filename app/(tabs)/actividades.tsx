@@ -16,19 +16,18 @@ import { AppBar, TabDef } from "../../components/AppBar";
 import { Paneles } from "../../components/Paneles";
 import { EtiquetaMinisterio, useAlcancesAgenda } from "../../components/SelectorAlcance";
 import {
-  Body,
   Card,
   Chip,
   Field,
   Label,
-  LinkAction,
   Muted,
   Screen,
+  SkeletonRows,
   Title,
 } from "../../components/ui";
-import { formatDiasSemana, formatFechaLarga, formatHora, formatRangoFechas, mismoDia, proximaOcurrencia } from "../../lib/date";
+import { formatDiasSemana, formatHora, formatRangoFechas, mismoDia, proximaOcurrencia } from "../../lib/date";
 import { aTextoPlano } from "../../lib/richText";
-import { acuarela, colors, fonts } from "../../lib/theme";
+import { acuarela, cardShadow, colors, fonts } from "../../lib/theme";
 import { Actividad, Evento } from "../../lib/types";
 import { useActividadesActivas } from "../../lib/queries/actividades";
 import { useEventosVigentes } from "../../lib/queries/eventos";
@@ -48,13 +47,6 @@ const TABS: readonly TabDef<SeccionTab>[] = [
   { key: "actividades", label: "Actividades" },
   { key: "eventos", label: "Eventos" },
 ];
-
-function fechaHora(iso: string) {
-  const d = new Date(iso);
-  return `${d.toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "short" })} · ${formatHora(
-    d.toTimeString().slice(0, 5)
-  )}`;
-}
 
 /* ============================ Card de actividad semanal ============================ */
 
@@ -100,51 +92,203 @@ function ActividadRow({ a, onPress }: { a: Actividad; onPress: () => void }) {
 
 /* ============================ Card de evento único ============================ */
 
-function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
-  const foto = useMiniatura(e.adjunto_url, 10, onPress);
+// Mismo lenguaje que el detalle (app/actividad/[id].tsx): chips de tipo y
+// estado, título serif azul y los datos en filas con icono en círculo dorado
+// claro. La lista solo trae eventos vigentes, así que el estado posible es
+// "En curso" (empezó y todavía no terminó).
+
+function capitalizar(texto: string) {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+function horaDe(iso: string) {
+  const d = new Date(iso);
+  return formatHora(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+}
+
+function fechaEvento(e: Evento) {
+  if (!mismoDia(e.fecha_inicio, e.fecha_fin)) {
+    return capitalizar(formatRangoFechas(e.fecha_inicio, e.fecha_fin));
+  }
+  return capitalizar(
+    new Date(e.fecha_inicio).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })
+  );
+}
+
+function enCurso(e: Evento) {
+  return new Date(e.fecha_inicio).getTime() <= Date.now();
+}
+
+function FilaDatoEvento({ icono, texto, primero }: {
+  icono: keyof typeof Ionicons.glyphMap;
+  texto: string;
+  primero?: boolean;
+}) {
   return (
-    <Pulsable onPress={foto.navegar} className="active:opacity-80">
-      <Card>
-        <View className="flex-row gap-3">
-          {e.adjunto_url && e.adjunto_tipo === "imagen" ? (
-            <Image ref={foto.ref} source={{ uri: e.adjunto_url }} style={{ width: 60, height: 60, borderRadius: 10 }} />
-          ) : e.adjunto_url ? (
-            <View className="h-[60px] w-[60px] items-center justify-center rounded-[10px] bg-surface-mid">
-              <Ionicons name="document-text-outline" size={24} color={colors.primaryContainer} />
+    <View
+      className="flex-row items-center gap-2.5 py-2.5"
+      style={primero ? undefined : { borderTopWidth: 1, borderTopColor: colors.hairline }}
+    >
+      <View className="h-8 w-8 items-center justify-center rounded-full bg-gold-container">
+        <Ionicons name={icono} size={16} color={colors.primary} />
+      </View>
+      <Text
+        numberOfLines={2}
+        className="flex-1"
+        style={{ fontFamily: fonts.sansBold, fontSize: 15, lineHeight: 20, color: colors.primary }}
+      >
+        {texto}
+      </Text>
+    </View>
+  );
+}
+
+function DatosEvento({ e }: { e: Evento }) {
+  const unDia = mismoDia(e.fecha_inicio, e.fecha_fin);
+  return (
+    <View className="mt-3" style={{ borderTopWidth: 1, borderTopColor: colors.hairline }}>
+      <FilaDatoEvento primero icono="calendar-outline" texto={fechaEvento(e)} />
+      {unDia ? (
+        <FilaDatoEvento icono="time-outline" texto={`${horaDe(e.fecha_inicio)} – ${horaDe(e.fecha_fin)}`} />
+      ) : null}
+      {e.ubicacion ? <FilaDatoEvento icono="location-outline" texto={e.ubicacion} /> : null}
+    </View>
+  );
+}
+
+function ChipsEvento({ e, proximo }: { e: Evento; proximo?: boolean }) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-2">
+      {enCurso(e) ? <Chip tone="success">En curso</Chip> : proximo ? <Chip tone="gold">Próximo</Chip> : <Chip tone="navy">Evento</Chip>}
+      {/* El tipo, solo en lo de la iglesia y si no es "general". */}
+      {!e.ministerio && e.tipo !== "general" ? (
+        <Chip tone={TONE[e.tipo] ?? "neutral"}>{capitalizar(e.tipo)}</Chip>
+      ) : null}
+    </View>
+  );
+}
+
+function TituloEvento({ e, grande }: { e: Evento; grande?: boolean }) {
+  return (
+    <>
+      <Text
+        numberOfLines={2}
+        style={{
+          fontFamily: fonts.serifBold,
+          fontSize: grande ? 22 : 18,
+          lineHeight: grande ? 28 : 23,
+          color: colors.primary,
+        }}
+      >
+        {e.titulo}
+      </Text>
+      <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} className="mt-0.5" />
+    </>
+  );
+}
+
+function EventoRow({ e, onPress }: { e: Evento; onPress: () => void }) {
+  const foto = useMiniatura(e.adjunto_url, 16, onPress);
+  const conImagen = !!e.adjunto_url && e.adjunto_tipo === "imagen";
+  return (
+    <Pulsable
+      onPress={foto.navegar}
+      accessibilityRole="button"
+      accessibilityLabel={`${e.titulo}. ${fechaEvento(e)}`}
+      accessibilityHint="Abre el detalle del evento"
+    >
+      <View className="rounded-2xl bg-white p-4" style={cardShadow}>
+        <View className="flex-row gap-3.5">
+          {conImagen ? (
+            <Image
+              ref={foto.ref}
+              source={{ uri: e.adjunto_url! }}
+              style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: colors.surfaceContainerHigh }}
+            />
+          ) : (
+            // Sin flyer, el día del evento en bloque: es lo que se busca con la vista.
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="h-[72px] w-[72px] items-center justify-center rounded-2xl bg-gold-container"
+            >
+              <Text style={{ fontFamily: fonts.serifBold, fontSize: 26, lineHeight: 30, color: colors.primary }}>
+                {new Date(e.fecha_inicio).getDate()}
+              </Text>
+              <Text
+                style={{ fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 0.8, color: colors.onTertiaryContainer }}
+                className="uppercase"
+              >
+                {new Date(e.fecha_inicio).toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}
+              </Text>
             </View>
-          ) : null}
+          )}
           <View className="flex-1">
-            <View className="mb-1 flex-row items-start justify-between">
-              {/* El alcance siempre; el tipo, solo en lo de la iglesia y si no es "general". */}
-              <EtiquetaMinisterio ministerio={e.ministerio} audiencia={e.audiencia} className="flex-1" />
-              {!e.ministerio && e.tipo !== "general" ? (
-                <Chip tone={TONE[e.tipo] ?? "neutral"}>{e.tipo}</Chip>
-              ) : null}
+            <View className="mb-1.5 flex-row items-start justify-between gap-2">
+              <ChipsEvento e={e} />
               <Ionicons name="chevron-forward" size={16} color={colors.outline} />
             </View>
-            <Title numberOfLines={2}>{e.titulo}</Title>
+            <TituloEvento e={e} />
           </View>
-        </View>
-        <View className="mt-2 flex-row items-center gap-1.5">
-          <Ionicons name="time-outline" size={14} color={colors.outline} />
-          <Muted>
-            {mismoDia(e.fecha_inicio, e.fecha_fin)
-              ? formatFechaLarga(e.fecha_inicio)
-              : formatRangoFechas(e.fecha_inicio, e.fecha_fin)}
-          </Muted>
         </View>
         {e.descripcion ? (
-          <Body className="mt-2" numberOfLines={2}>
+          <Muted className="mt-2.5" numberOfLines={2} style={{ color: colors.onSurfaceVariant }}>
             {aTextoPlano(e.descripcion)}
-          </Body>
+          </Muted>
         ) : null}
-        {e.ubicacion ? (
-          <View className="mt-3 flex-row items-center gap-1 border-t border-black/5 pt-3">
-            <Ionicons name="location-outline" size={15} color={colors.outline} />
-            <Muted>{e.ubicacion}</Muted>
+        {e.adjunto_url && e.adjunto_tipo === "pdf" ? (
+          <View className="mt-2 flex-row items-center gap-1.5">
+            <Ionicons name="document-text-outline" size={15} color={colors.onSurfaceVariant} />
+            <Muted style={{ color: colors.onSurfaceVariant }}>Tiene un PDF adjunto</Muted>
           </View>
         ) : null}
-      </Card>
+        <DatosEvento e={e} />
+      </View>
+    </Pulsable>
+  );
+}
+
+// El primer evento, con el flyer como portada. Comparte chips, título y filas
+// con la tarjeta común: solo cambia la jerarquía.
+function EventoDestacado({ e, portada }: {
+  e: Evento;
+  portada: ReturnType<typeof useMiniatura>;
+}) {
+  const conImagen = !!e.adjunto_url && e.adjunto_tipo === "imagen";
+  return (
+    <Pulsable
+      onPress={portada.navegar}
+      accessibilityRole="button"
+      accessibilityLabel={`Próximo evento: ${e.titulo}. ${fechaEvento(e)}`}
+      accessibilityHint="Abre el detalle del evento"
+      className="mb-3"
+    >
+      <View className="overflow-hidden rounded-2xl bg-white" style={cardShadow}>
+        <View className="h-32 justify-end p-4" style={{ backgroundColor: acuarela.medianoche }}>
+          {conImagen ? (
+            <Image
+              ref={portada.ref}
+              source={{ uri: e.adjunto_url! }}
+              resizeMode="cover"
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.6 }}
+            />
+          ) : (
+            <View className="absolute right-4 top-3 opacity-20">
+              <Ionicons name="sparkles" size={64} color={colors.tertiaryDim} />
+            </View>
+          )}
+          <ChipsEvento e={e} proximo />
+        </View>
+        <View className="p-4 pt-3.5">
+          <TituloEvento e={e} grande />
+          {e.descripcion ? (
+            <Muted className="mt-2" numberOfLines={2} style={{ color: colors.onSurfaceVariant }}>
+              {aTextoPlano(e.descripcion)}
+            </Muted>
+          ) : null}
+          <DatosEvento e={e} />
+        </View>
+      </View>
     </Pulsable>
   );
 }
@@ -355,7 +499,7 @@ export default function Actividades() {
           <FiltroMinisterio opciones={ministeriosEnLista} valor={filtro} onCambiar={setFiltro} />
 
           {eventosQ.isLoading ? (
-            <Muted>Cargando…</Muted>
+            <SkeletonRows count={4} />
           ) : eventosQ.isError && !eventosQ.data ? (
             <ErrorCarga reintentar={() => void eventosQ.refetch()} />
           ) : eventosFiltrados.length === 0 ? (
@@ -372,55 +516,7 @@ export default function Actividades() {
               <Label className="mb-2.5">Próximos eventos</Label>
 
               {/* Destacado (solo sin búsqueda activa) */}
-              {destacado && !t && (
-                <Pulsable onPress={portada.navegar} className="active:opacity-90">
-                  <Card className="mb-3 overflow-hidden p-0">
-                    <View className="h-28 justify-end bg-navy p-4">
-                      {destacado.adjunto_url && destacado.adjunto_tipo === "imagen" ? (
-                        <Image
-                          ref={portada.ref} source={{ uri: destacado.adjunto_url }}
-                          resizeMode="cover"
-                          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.55 }}
-                        />
-                      ) : (
-                        <View className="absolute right-4 top-3 opacity-20">
-                          <Ionicons name="sparkles" size={64} color={colors.tertiaryDim} />
-                        </View>
-                      )}
-                      <Chip tone="gold">Próximo</Chip>
-                    </View>
-                    <View className="p-5">
-                      <View className="mb-2 flex-row items-center gap-1.5">
-                        <Ionicons name="calendar-outline" size={15} color={colors.tertiary} />
-                        <Muted className="uppercase text-gold">
-                          {mismoDia(destacado.fecha_inicio, destacado.fecha_fin)
-                            ? fechaHora(destacado.fecha_inicio)
-                            : formatRangoFechas(destacado.fecha_inicio, destacado.fecha_fin)}
-                        </Muted>
-                      </View>
-                      <Title numberOfLines={2} className="text-xl">
-                        {destacado.titulo}
-                      </Title>
-                      {destacado.descripcion ? (
-                        <Body className="mt-1" numberOfLines={2}>
-                          {aTextoPlano(destacado.descripcion)}
-                        </Body>
-                      ) : null}
-                      <View className="mt-4 flex-row items-center justify-between">
-                        {destacado.ubicacion ? (
-                          <View className="flex-row items-center gap-1">
-                            <Ionicons name="location-outline" size={15} color={colors.outline} />
-                            <Muted>{destacado.ubicacion}</Muted>
-                          </View>
-                        ) : (
-                          <View />
-                        )}
-                        <LinkAction title="Detalles" onPress={portada.navegar} />
-                      </View>
-                    </View>
-                  </Card>
-                </Pulsable>
-              )}
+              {destacado && !t && <EventoDestacado e={destacado} portada={portada} />}
 
               <View className="gap-3">
                 {(t ? eventosFiltrados : restoEventos).map((e) => (
