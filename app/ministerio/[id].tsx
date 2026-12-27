@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgendaMinisterio } from "../../components/AgendaMinisterio";
 import { AnuncioFila } from "../../components/AnuncioFila";
 import { Dato } from "../../components/Dato";
+import { FilaLista } from "../../components/FilaLista";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { GrillaAsistencia } from "../../components/GrillaAsistencia";
 import { Paneles } from "../../components/Paneles";
@@ -45,6 +46,7 @@ import {
 import { useAuth } from "../../lib/auth";
 import { fechaLabel, formatFechaCorta, formatHora, formatMoneda, toISODate } from "../../lib/date";
 import { useAnuncios } from "../../lib/queries/anuncios";
+import { useGruposMinisterio, useInventarioMinisterio } from "../../lib/queries/gruposMinisterio";
 import {
   useIntegrantesMinisterio,
   useMinisterio,
@@ -94,6 +96,14 @@ const FONDO_HOJA = colors.background;
 const TARJETA = { backgroundColor: colors.surfaceContainerLowest, ...cardShadow };
 
 type Solapa = "inicio" | "integrantes" | "reuniones" | "publicaciones";
+
+// "12 ítems · 2 a reparar", sin contar lo dado de baja.
+function resumenInventario(items: { estado: string }[]): string {
+  if (items.length === 0) return "Sin ítems cargados";
+  const aReparar = items.filter((i) => i.estado === "a_reparar").length;
+  const base = `${items.length} ${items.length === 1 ? "ítem" : "ítems"}`;
+  return aReparar ? `${base} · ${aReparar} a reparar` : base;
+}
 
 function labelMes(clave: string): string {
   const [y, m] = clave.split("-").map(Number);
@@ -418,6 +428,9 @@ export default function MinisterioDetalle() {
     participo && !puedeGestionar
   );
   const { data: anuncios = [] } = useAnuncios();
+  // Grupos de trabajo e inventario (0050): solo para quien gestiona, como el roster.
+  const { data: grupos, isSuccess: hayGrupos } = useGruposMinisterio(ministerioId, puedeGestionar);
+  const { data: inventario, isSuccess: hayInventario } = useInventarioMinisterio(ministerioId, puedeGestionar);
 
   const anunciosDelMinisterio = useMemo(
     () => anuncios.filter((a) => a.ministerio_id === ministerioId).slice(0, 3),
@@ -701,6 +714,39 @@ export default function MinisterioDetalle() {
                     }
                   />
                 </View>
+              )}
+
+              {/* Organización interna del ministerio (0050): solo sus líderes. */}
+              {puedeGestionar && (
+                <Card className="mt-5 overflow-hidden px-4 py-0" style={TARJETA}>
+                  <FilaLista
+                    primero
+                    inicio={<Ionicons name="git-network-outline" size={20} color={colors.primary} />}
+                    titulo="Grupos de trabajo"
+                    detalle={
+                      hayGrupos
+                        ? grupos.length === 0
+                          ? "Todavía no hay grupos"
+                          : `${grupos.length} ${grupos.length === 1 ? "grupo" : "grupos"}`
+                        : undefined
+                    }
+                    onPress={() =>
+                      router.push({ pathname: "/ministerio/grupos", params: { id: ministerioId } })
+                    }
+                  />
+                  <FilaLista
+                    inicio={<Ionicons name="cube-outline" size={20} color={colors.primary} />}
+                    titulo="Inventario"
+                    detalle={
+                      hayInventario
+                        ? resumenInventario(inventario.filter((i) => i.estado !== "baja"))
+                        : undefined
+                    }
+                    onPress={() =>
+                      router.push({ pathname: "/ministerio/inventario", params: { id: ministerioId } })
+                    }
+                  />
+                </Card>
               )}
 
               {ministerio.descripcion ? (

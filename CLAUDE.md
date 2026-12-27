@@ -126,7 +126,10 @@ This depends on **email confirmation being OFF** in the Supabase Auth dashboard
   with **several equally-powered leaders** (`ministerio_lideres`), its own roster
   (`ministerio_miembros`) and its **own, deliberately separate accounting book**
   (`reuniones_ministerio` + `asistencias_ministerio`, via
-  `registrar_reunion_ministerio`). An **optional, informative** meeting day/time
+  `registrar_reunion_ministerio`). Leaders also manage **grupos de trabajo**
+  (`0050`: sub-teams of the roster with `responsable` flags — the base for the
+  junior *zonas* of UPA-7, so keep them general) and a basic **inventario**;
+  both leader/admin-only, same RLS as the roster. An **optional, informative** meeting day/time
   (`dia_semana`/`hora_inicio`, `0038`) — it only seeds the default expiry of the
   ministry's announcements; it generates no calendar occurrences. A ministry
   activity people should see on the calendar is an `actividad` with that

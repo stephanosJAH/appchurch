@@ -194,6 +194,7 @@ y un líder de ministerio **puede ser `miembro`**. Ver [`MINISTERIOS.md`](./MINI
 | Sumar / quitar líderes | ✗ | ✗ | ✗⁵ | ✓ |
 | Editar nombre, ícono y descripción | ✗ | ✗ | ✓ | ✓ |
 | Sumar / quitar integrantes | ✗ | ✗ | ✓ | ✓ |
+| Ver / gestionar grupos de trabajo e inventario (`0050`) | ✗ | ✗ | ✓ | ✓ |
 | Registrar reuniones + ofrenda | ✗ | ✗ | ✓ | ✓ |
 | **Editar una reunión o anuncio de otro líder** | ✗ | ✗ | **✓** | ✓ |
 | Ver el historial de reuniones | ✗ | ✓⁶ | ✓ | ✓ |

@@ -319,6 +319,8 @@ function invalidarRoster(qc: ReturnType<typeof useQueryClient>, ministerioId: st
   // El conteo de integrantes viaja en mis_ministerios().
   qc.invalidateQueries({ queryKey: ministeriosKeys.mios, refetchType: "all" });
   qc.invalidateQueries({ queryKey: ["ministerios", ministerioId, "candidatos"] });
+  // Quien sale del roster sale de sus grupos de trabajo (trigger de 0050).
+  qc.invalidateQueries({ queryKey: ["ministerios", ministerioId, "grupos"] });
 }
 
 // Sumar a alguien que YA está en el padrón: insert directo, la policy del

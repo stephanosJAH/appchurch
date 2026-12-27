@@ -176,6 +176,10 @@ function AuthGate() {
       <Stack.Screen name="ministerio/[id]" options={{ animation: animacionFoto, title: "Ministerio" }} />
       <Stack.Screen name="ministerio/editar" options={{ title: "Ministerio" }} />
       <Stack.Screen name="ministerio/integrantes" options={{ title: "Integrantes" }} />
+      <Stack.Screen name="ministerio/grupos" options={{ title: "Grupos de trabajo" }} />
+      <Stack.Screen name="ministerio/grupo" options={{ title: "Grupo" }} />
+      <Stack.Screen name="ministerio/inventario" options={{ title: "Inventario" }} />
+      <Stack.Screen name="ministerio/item" options={{ title: "Ítem" }} />
       <Stack.Screen
         name="reunion/nueva"
         options={{ title: "Registrar reunión", presentation: "modal" }}

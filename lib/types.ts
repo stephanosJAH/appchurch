@@ -219,6 +219,33 @@ export type IntegranteMinisterio = {
   miembro_activo?: boolean;
 };
 
+// Grupo de trabajo de un ministerio (0050): «Sonido», «Voces», o una zona de
+// junior. Lo ven y gestionan solo sus líderes y el admin. Los nombres de los
+// integrantes no viajan acá: se resuelven contra `useIntegrantesMinisterio`.
+export type GrupoMinisterio = {
+  id: string;
+  ministerio_id: string;
+  nombre: string;
+  descripcion: string | null;
+  created_at: string;
+  integrantes: { miembro_id: string; responsable: boolean }[];
+};
+
+export type EstadoInventario = "bueno" | "a_reparar" | "baja";
+
+// Ítem del inventario de un ministerio (0050). Mismos permisos que los grupos.
+export type ItemInventario = {
+  id: string;
+  ministerio_id: string;
+  nombre: string;
+  cantidad: number;
+  estado: EstadoInventario;
+  ubicacion: string | null;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 // Candidato del padrón para sumar a un grupo. Espejo de `CandidatoMiembro`
 // (aprobaciones): teléfono ya enmascarado, sin email ni notas. Las tres RPC de
 // búsqueda devuelven la misma forma, así que el tipo es uno solo.

@@ -221,6 +221,7 @@ lo creó y otra para los demás.
 | Sumar/quitar líderes | ✗ | ✗ | ✗² | ✓ |
 | Editar nombre y descripción | ✗ | ✗ | ✓ | ✓ |
 | Sumar/quitar integrantes | ✗ | ✗ | ✓ | ✓ |
+| Ver / gestionar grupos de trabajo e inventario (`0050`) | ✗ | ✗ | ✓ | ✓ |
 | Registrar reuniones + ofrenda | ✗ | ✗ | ✓ | ✓ |
 | **Editar una reunión o anuncio de otro líder** | ✗ | ✗ | **✓** | ✓ |
 | Ver el historial de reuniones | ✗ | ✓¹ | ✓ | ✓ |
@@ -346,6 +347,36 @@ derivado `useSoyLiderDe(id)`. **Ninguna pantalla de ministerios pregunta por
 `esObrero`** — un líder puede ser `miembro`. En Perfil, el bloque "Resumen
 mensual" pasó a mostrarse con `esObrero || gestionaMinisterios`, y cada tarjeta
 aparece según lo que la persona realmente administra.
+
+## Grupos de trabajo e inventario (`0050`, UPA-5)
+
+**Grupos de trabajo** (`ministerio_grupos` + `ministerio_grupo_integrantes`):
+divisiones internas del roster —«Sonido», «Voces» en Alabanza; las zonas por
+edad de Junior—. Son un concepto **general de los ministerios**, no algo propio
+de junior: las zonas de UPA-7 son grupos con responsables (los maestros), y lo
+que UPA-7 agrega (asistencia por zona, reemplazos, premios) se cuelga de
+`ministerio_grupos.id`.
+
+- Integrantes y responsables en una sola tabla, con `responsable boolean`. Hoy
+  ser responsable **no da permisos**: qué puede hacer un maestro es una
+  pregunta abierta de UPA-7.
+- Una persona puede estar en varios grupos.
+- Solo entran integrantes del ministerio: FK compuesta contra
+  `ministerio_miembros (ministerio_id, miembro_id)`. Quien sale del roster sale
+  de sus grupos (trigger `trg_quitar_de_grupos_al_salir`).
+- Se guardan con la lista completa en una transacción
+  (`guardar_grupo_ministerio`, **security invoker**: autoriza la RLS).
+- Borrar un grupo es delete real porque no tiene historial. Cuando UPA-7 le
+  cuelgue asistencias, pasa a baja lógica.
+
+**Inventario** (`ministerio_inventario`): nombre, cantidad, estado (`bueno` /
+`a_reparar` / `baja`), ubicación y notas. Sin préstamos ni fotos (decisión de
+producto). Lo roto o donado pasa a `baja` en vez de borrarse.
+
+**Permisos**: los del roster. Cualquier líder o el admin, para todo; los
+integrantes no ven ni grupos ni inventario (coherente con la decisión diferida
+#2). UI: `app/ministerio/grupos.tsx`, `grupo.tsx`, `inventario.tsx` e
+`item.tsx`, con acceso desde la solapa Inicio del detalle.
 
 ## Decisiones diferidas
 
