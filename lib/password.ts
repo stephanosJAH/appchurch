@@ -1,10 +1,12 @@
 // Contraseña de la cuenta: regla de fortaleza (compartida entre el registro y
 // el cambio desde "Mis datos") y el cambio self-service.
 //
-// Esto NO es el reset de contraseña (#8 Parte C, diferido): reset = "me la
-// olvidé, no puedo entrar", y sin email real eso necesita un admin con
-// `service_role`. Acá la persona YA está adentro y sabe la actual.
-import { useMutation } from "@tanstack/react-query";
+// El reset ("me la olvidé, no puedo entrar", #8 Parte C) es otra cosa: sin
+// email real lo hace un admin con `useBlanquearPassword` (RPC de 0051), que
+// deja una temporal y la marca `debe_cambiar_password`; con esa marca el
+// AuthGate lleva a `app/cambiar-password.tsx` (`useElegirPasswordNueva`).
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { authKeys } from "./auth";
 import { supabase } from "./supabase";
 
 /** Requisitos mínimos de contraseña (#8 Parte A). Devuelve el problema o null. */
@@ -57,6 +59,39 @@ export function useCambiarPassword() {
 
       const { error } = await supabase.auth.updateUser({ password: nueva });
       if (error) throw new Error(traducirError(error.message));
+    },
+  });
+}
+
+/**
+ * Elegir la contraseña propia después de un blanqueo. Sin reautenticar: la
+ * persona acaba de entrar con la temporal, y la pantalla solo aparece con la
+ * marca `debe_cambiar_password`. La marca la baja el trigger de 0051 al
+ * cambiar la contraseña; acá solo se recarga el perfil para que el AuthGate
+ * la vea y deje pasar.
+ */
+export function useElegirPasswordNueva() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (nueva: string): Promise<void> => {
+      const { data, error } = await supabase.auth.updateUser({ password: nueva });
+      if (error) throw new Error(traducirError(error.message));
+      await qc.invalidateQueries({ queryKey: authKeys.profile(data.user.id) });
+    },
+  });
+}
+
+/**
+ * Admin: blanquea la contraseña de otra cuenta y devuelve la temporal, que
+ * solo existe en esta respuesta (en la base queda el hash). La RPC exige admin,
+ * rechaza la cuenta propia y corta las sesiones abiertas de esa persona.
+ */
+export function useBlanquearPassword() {
+  return useMutation({
+    mutationFn: async (userId: string): Promise<string> => {
+      const { data, error } = await supabase.rpc("admin_blanquear_password", { p_user_id: userId });
+      if (error) throw error;
+      return data as string;
     },
   });
 }

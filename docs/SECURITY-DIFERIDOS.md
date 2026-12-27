@@ -150,9 +150,21 @@ create policy miembros_select on miembros for select using (
 - [ ] Parte C (si se hace opción 1): el deep link `appchurch://reset` abre la
       pantalla de nueva contraseña y `updateUser` actualiza; probar link vencido.
 
-### Decisión pendiente (Parte C)
+### Decisión (Parte C) — 2026-12-27: opción 2, como RPC
 
-- [ ] ¿Opción 1 (email), 2 (admin/Edge Function) o 3 (diferir)?
+Resuelta con la **opción 2, sin Edge Function**: `admin_blanquear_password(uid)`
+(`0051`) es una RPC security definer, solo admin, que escribe el hash bcrypt en
+`auth.users`, corta las sesiones de esa cuenta, devuelve una temporal (se muestra
+una sola vez) y marca `profiles.debe_cambiar_password`. Con la marca, el AuthGate
+lleva a `app/cambiar-password.tsx` hasta que la persona elige la suya; la marca
+la baja un trigger en `auth.users` cuando la contraseña cambia de verdad. Se
+dispara desde Administración → Usuarios. Nadie se blanquea a sí mismo.
+
+Límite conocido: no sirve a las cuentas viejas con **email real** (anteriores al
+identificador sintético): el login nunca arma ese email, tengan la contraseña
+que tengan. Esas se migran a un identificador sintético aparte.
+
+- [x] ¿Opción 1 (email), 2 (admin/Edge Function) o 3 (diferir)? → 2, como RPC.
 - [ ] ¿Se tiene acceso al dashboard de Supabase para la Parte B?
 
 ---

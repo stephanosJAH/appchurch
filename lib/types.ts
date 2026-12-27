@@ -50,6 +50,10 @@ export type Profile = {
   // Path en el bucket `fotos_perfil` (0040); la URL la arma `urlFotoPerfil`.
   // Null = la inicial del nombre.
   foto_path: string | null;
+  // Un admin blanqueó la contraseña (0051): hasta elegir una propia, el
+  // AuthGate no deja salir de `cambiar-password`. Solo la escriben la RPC y
+  // el trigger de 0051, nunca el cliente.
+  debe_cambiar_password: boolean;
   created_at: string;
   // Embed opcional de la ficha del padrón enlazada (profiles.miembro_id, 0018).
   // Solo viene si la consulta lo pidió (ver `useProfiles`); null si la cuenta

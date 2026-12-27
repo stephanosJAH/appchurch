@@ -108,6 +108,9 @@ function AuthGate() {
   const insets = useSafeAreaInsets();
 
   const esPendiente = !!session && profile?.rol === "pendiente";
+  // Entró con una contraseña temporal que le dio un admin (0051): primero
+  // elige la suya. Pendiente gana: sin cuenta habilitada no hay nada que cuidar.
+  const debeCambiar = !!session && !esPendiente && !!profile?.debe_cambiar_password;
 
   useEffect(() => {
     if (loading || profileError) return; // no decidir a medias ni con el perfil roto
@@ -116,15 +119,18 @@ function AuthGate() {
 
     const inAuthGroup = segments[0] === "(auth)";
     const enPendiente = segments[0] === "pendiente";
+    const enCambio = segments[0] === "cambiar-password";
 
     if (!session) {
       if (!inAuthGroup) router.replace("/(auth)/login");
     } else if (esPendiente) {
       if (!enPendiente) router.replace("/pendiente");
-    } else if (inAuthGroup || enPendiente) {
+    } else if (debeCambiar) {
+      if (!enCambio) router.replace("/cambiar-password");
+    } else if (inAuthGroup || enPendiente || enCambio) {
       router.replace("/(tabs)");
     }
-  }, [session, loading, profile, profileError, esPendiente, segments]);
+  }, [session, loading, profile, profileError, esPendiente, debeCambiar, segments]);
 
   if (loading) return <Loader />;
   if (session && profileError) {
@@ -136,7 +142,13 @@ function AuthGate() {
 
   // La barra de pestañas va en todas las pantallas con sesión activa, no solo
   // en `(tabs)`: ver `components/BarraNavegacion.tsx`.
-  const conBarra = !!session && !esPendiente && segments[0] !== "(auth)" && segments[0] !== "pendiente";
+  const conBarra =
+    !!session &&
+    !esPendiente &&
+    !debeCambiar &&
+    segments[0] !== "(auth)" &&
+    segments[0] !== "pendiente" &&
+    segments[0] !== "cambiar-password";
 
   const stack = (
     <Stack
@@ -154,6 +166,7 @@ function AuthGate() {
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="pendiente" options={{ headerShown: false }} />
+      <Stack.Screen name="cambiar-password" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="aprobaciones" options={{ title: "Aprobar cuentas" }} />
       <Stack.Screen name="directorio" options={{ title: "Directorio" }} />
       <Stack.Screen name="cumpleanos" options={{ title: "Cumpleaños" }} />

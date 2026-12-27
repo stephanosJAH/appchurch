@@ -68,8 +68,10 @@ acceso distintos sobre ella.
   badge). El push real exige salir de Expo Go a un development build.
 - **Backoffice web dedicado**: diferido. Si hace falta ergonomía de admin, se
   evalúa Expo Web (mismo código) antes de comprometer un Next.js.
-- **Reset de contraseña self-service**: hoy es manual ("contactá a un admin").
-  El *cambio* sabiendo la actual sí existe, en Mis datos (`lib/password.ts`).
+- **Reset de contraseña self-service**: no hay (sin email real). Lo hace un
+  admin: Administración → Usuarios → «Blanquear contraseña» (`0051`) da una
+  temporal y obliga a elegir una nueva al entrar. El *cambio* sabiendo la
+  actual está en Mis datos (`lib/password.ts`).
 - **Modo offline**: no hay persistencia de la caché de TanStack Query.
 
 ### 1.4 Audiencia
