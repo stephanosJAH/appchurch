@@ -4,6 +4,12 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "testflight": {
+      "extends": "production",
+      "distribution": "store",
+      "channel": "testflight",
+      "environment": "production"
+    },
     "preview": {
       "distribution": "internal",
       "android": {
@@ -37,6 +43,7 @@
     }
   },
   "submit": {
+    "testflight": { "ios": {} },
     "production": {}
   }
 }

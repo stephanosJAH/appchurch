@@ -5,6 +5,7 @@ import { Image, ScrollView, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EliminarCuentaButton } from "../components/EliminarCuenta";
+import { EnlacesAyuda } from "../components/EnlacesAyuda";
 import { FondoEncabezado } from "../components/FondoEncabezado";
 import { Body, Button, Headline, Muted } from "../components/ui";
 import { useAuth } from "../lib/auth";
@@ -189,6 +190,7 @@ export default function Pendiente() {
               onPress={() => signOut()}
             />
             <EliminarCuentaButton />
+            <EnlacesAyuda />
           </View>
         </View>
       </ScrollView>

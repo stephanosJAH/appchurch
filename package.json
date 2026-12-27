@@ -57,6 +57,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build:apk": "eas build --platform android --profile preview",
+    "build:testflight": "eas build --platform ios --profile testflight",
+    "submit:testflight": "eas submit --platform ios --profile testflight",
     "db:status": "supabase migration list",
     "db:push": "supabase db push"
   },

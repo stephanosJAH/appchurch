@@ -5,6 +5,7 @@ import { Alert, Image, KeyboardAvoidingView, Pressable, ScrollView, Text, type T
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
+import { EnlacesAyuda } from "../../components/EnlacesAyuda";
 import { Indicador, pulsoSeleccion, useIndicador } from "../../components/Movimiento";
 import { Body, Button, Field, Headline, Label, Muted } from "../../components/ui";
 import { identifierToEmail, isValidIdentifier, normalizeIdentifier } from "../../lib/authIdentity";
@@ -329,6 +330,7 @@ export default function Login() {
 
           <View className="flex-1" />
 
+          <EnlacesAyuda />
           <Muted className="mt-10 text-center text-xs">© 2026 AMPIUP. Todos los derechos reservados.</Muted>
         </View>
       </ScrollView>
