@@ -1,67 +1,98 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, View } from "react-native";
-import { Card, Chip, Label, Muted, Screen, Title } from "../../components/ui";
+import { useMemo } from "react";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { BotonFlotante } from "../../components/BotonFlotante";
+import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
+import { BloqueLista, FilaLista, FilasCargando } from "../../components/FilaLista";
+import { Chip, Label, Screen } from "../../components/ui";
 import { formatHora } from "../../lib/date";
 import { enPausaHoy } from "../../lib/pausa";
-import { colors } from "../../lib/theme";
-import { DIAS_SEMANA } from "../../lib/types";
+import { colors, fonts } from "../../lib/theme";
+import { DIAS_SEMANA, SEXO_LABEL } from "../../lib/types";
 import { useDiscipulados } from "../../lib/queries/discipulados";
 import { nombreDePerfil, useProfiles } from "../../lib/queries/profiles";
 
+function InicialGrupo({ nombre }: { nombre: string }) {
+  return (
+    <View className="h-11 w-11 items-center justify-center rounded-full bg-navy-container">
+      <Text style={{ fontFamily: fonts.serifBold, fontSize: 18, color: colors.onPrimary }}>
+        {nombre.trim().charAt(0).toUpperCase() || "D"}
+      </Text>
+    </View>
+  );
+}
+
 export default function AdminDiscipulados() {
   const router = useRouter();
-  const { data: discipulados = [] } = useDiscipulados();
-  const { data: profiles = [] } = useProfiles();
+  const consulta = useDiscipulados();
+  const discipulados = consulta.data ?? [];
+  const { data: profiles = [], isPending: cargandoPerfiles } = useProfiles();
 
-  const nombreProfile = (id: string | null) =>
-    nombreDePerfil(profiles.find((p) => p.id === id)) ?? "Sin asignar";
+  const nombreLider = useMemo(() => {
+    const m = new Map(profiles.map((p) => [p.id, nombreDePerfil(p)]));
+    return (id: string | null) => (id ? m.get(id) ?? null : null);
+  }, [profiles]);
+
+  let contenido;
+  if (consulta.isPending) {
+    contenido = <FilasCargando />;
+  } else if (consulta.isError && !consulta.data) {
+    contenido = <ErrorCarga reintentar={() => void consulta.refetch()} />;
+  } else if (discipulados.length === 0) {
+    contenido = (
+      <EstadoVacio
+        icono="git-network-outline"
+        titulo="Todavía no hay discipulados"
+        detalle="Creá el primero con el botón + y asignale su discipulador."
+      />
+    );
+  } else {
+    contenido = (
+      <>
+        <Label className="mb-2 px-1">Discipulados activos · {discipulados.length}</Label>
+        <BloqueLista>
+          {discipulados.map((d, i) => {
+            const nombre = d.nombre ?? d.descripcion_etaria ?? "Discipulado";
+            const lider = nombreLider(d.discipulador_id);
+            const horario = `${DIAS_SEMANA[d.dia_semana]} · ${formatHora(d.hora_inicio)}`;
+            const textoLider = lider ?? (cargandoPerfiles ? "…" : "Sin discipulador");
+            return (
+              <FilaLista
+                key={d.id}
+                primero={i === 0}
+                inicio={<InicialGrupo nombre={nombre} />}
+                titulo={nombre}
+                detalle={`${horario} · ${textoLider}`}
+                pie={
+                  <View className="mt-1.5 flex-row flex-wrap gap-1.5">
+                    <Chip tone="navy">{SEXO_LABEL[d.sexo] ?? d.sexo}</Chip>
+                    {enPausaHoy(d) && <Chip tone="neutral">En pausa</Chip>}
+                    {!d.discipulador_id && <Chip tone="danger">Sin discipulador</Chip>}
+                  </View>
+                }
+                onPress={() => router.push(`/discipulado/${d.id}`)}
+                accessibilityLabel={`${nombre}. ${horario}. ${textoLider}`}
+              />
+            );
+          })}
+        </BloqueLista>
+      </>
+    );
+  }
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 96 }}>
-        <Label className="mb-2 mt-1">Discipulados ({discipulados.length})</Label>
-        <View className="gap-2.5">
-          {discipulados.map((d) => (
-            <Pressable key={d.id} onPress={() => router.push(`/discipulado/${d.id}`)} className="active:opacity-80">
-              <Card>
-                <View className="flex-row items-start justify-between">
-                  <Title numberOfLines={1} className="flex-1 pr-2">
-                    {d.nombre ?? d.descripcion_etaria ?? "Discipulado"}
-                  </Title>
-                  <Ionicons name="chevron-forward" size={18} color={colors.outline} />
-                </View>
-                <Muted className="mt-1 text-gold">
-                  {DIAS_SEMANA[d.dia_semana]} · {formatHora(d.hora_inicio)}
-                </Muted>
-                <View className="mt-3 flex-row flex-wrap items-center gap-2 border-t border-black/5 pt-3">
-                  <Chip tone="navy">{d.sexo}</Chip>
-                  {enPausaHoy(d) && <Chip tone="neutral">En pausa</Chip>}
-                  <View className="flex-row items-center gap-1">
-                    <Ionicons name="person-outline" size={13} color={colors.outline} />
-                    <Muted>{nombreProfile(d.discipulador_id)}</Muted>
-                  </View>
-                </View>
-              </Card>
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
-
-      {/* FAB */}
-      <Pressable
-        onPress={() => router.push("/discipulado/editar")}
-        style={{
-          shadowColor: "#04162e",
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.25,
-          shadowRadius: 10,
-          elevation: 6,
-        }}
-        className="absolute bottom-5 right-5 h-14 w-14 items-center justify-center rounded-full bg-navy active:opacity-90"
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={consulta.isRefetching} onRefresh={() => void consulta.refetch()} />
+        }
       >
-        <Ionicons name="add" size={28} color="#fff" />
-      </Pressable>
+        {contenido}
+      </ScrollView>
+      <BotonFlotante etiqueta="Nuevo discipulado" onPress={() => router.push("/discipulado/editar")} />
     </Screen>
   );
 }

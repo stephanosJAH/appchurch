@@ -1,8 +1,13 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { useState } from "react";
+import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { BotonFlotante } from "../../components/BotonFlotante";
+import { confirmarGuardado } from "../../components/Confirmacion";
+import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
+import { BloqueLista, FilaLista, FilasCargando } from "../../components/FilaLista";
 import { FotoMinisterio } from "../../components/FotoMinisterio";
-import { Body, Button, Card, Label, Muted, Screen, Title } from "../../components/ui";
+import { Button, Label, Muted, Screen } from "../../components/ui";
 import {
   useMinisterios,
   useMinisteriosInactivos,
@@ -15,10 +20,13 @@ import { Ministerio } from "../../lib/types";
 // discipulados, los dados de baja se administran acá mismo y no en una pantalla
 // aparte (admin/bajas.tsx): son pocos y la lista entra cómoda.
 
+const salida = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
+const reacomodo = LinearTransition.duration(190).reduceMotion(ReduceMotion.System);
+
 function fechaBaja(iso: string | null) {
   if (!iso) return "";
   return new Date(iso).toLocaleDateString("es-AR", {
-    day: "2-digit",
+    day: "numeric",
     month: "short",
     year: "numeric",
   });
@@ -31,106 +39,132 @@ function nombresLideres(m: Ministerio): string {
 
 export default function AdminMinisterios() {
   const router = useRouter();
-  const { data: ministerios = [] } = useMinisterios();
-  const { data: inactivos = [] } = useMinisteriosInactivos();
+  const activos = useMinisterios();
+  const inactivos = useMinisteriosInactivos();
   const reactivar = useReactivarMinisterio();
+  const ministerios = activos.data ?? [];
+  const dadosDeBaja = inactivos.data ?? [];
+  // Un fallo al reactivar queda junto a su fila, no en un diálogo.
+  const [errorDe, setErrorDe] = useState<string | null>(null);
 
   const onReactivar = (m: Ministerio) => {
     Alert.alert(
       "Reactivar ministerio",
-      `«${m.nombre}» vuelve a estar activo, con los líderes y el roster que tenía. ¿Confirmás?`,
+      `«${m.nombre}» vuelve a estar activo, con los líderes y los integrantes que tenía.`,
       [
         { text: "Cancelar", style: "cancel" },
-        { text: "Reactivar", onPress: () => reactivar.mutate(m.id) },
+        {
+          text: "Reactivar",
+          onPress: () => {
+            setErrorDe(null);
+            reactivar.mutate(m.id, {
+              onSuccess: () => confirmarGuardado("Ministerio reactivado"),
+              onError: () => setErrorDe(m.id),
+            });
+          },
+        },
       ]
     );
   };
 
+  const refrescar = () => {
+    void activos.refetch();
+    void inactivos.refetch();
+  };
+
+  let lista;
+  if (activos.isPending) {
+    lista = <FilasCargando />;
+  } else if (activos.isError && !activos.data) {
+    lista = <ErrorCarga reintentar={() => void activos.refetch()} />;
+  } else if (ministerios.length === 0) {
+    lista = (
+      <EstadoVacio
+        icono="sparkles-outline"
+        titulo="Todavía no hay ministerios"
+        detalle="Creá el primero con el botón + y asignale sus líderes."
+      />
+    );
+  } else {
+    lista = (
+      <BloqueLista>
+        {ministerios.map((m, i) => (
+          <Animated.View key={m.id} layout={reacomodo}>
+            <FilaLista
+              primero={i === 0}
+              inicio={<FotoMinisterio nombre={m.nombre} imagenUrl={m.imagen_url} size={44} />}
+              titulo={m.nombre}
+              detalle={nombresLideres(m)}
+              onPress={() => router.push({ pathname: "/ministerio/[id]", params: { id: m.id } })}
+              accessibilityLabel={`${m.nombre}. Líderes: ${nombresLideres(m)}`}
+            />
+          </Animated.View>
+        ))}
+      </BloqueLista>
+    );
+  }
+
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 96 }}>
-        <Label className="mb-2 mt-1">Ministerios ({ministerios.length})</Label>
-
-        {ministerios.length === 0 ? (
-          <Card>
-            <Muted>
-              Todavía no hay ministerios. Creá el primero con el botón de abajo y
-              asignale sus líderes.
-            </Muted>
-          </Card>
-        ) : (
-          <View className="gap-2.5">
-            {ministerios.map((m) => (
-              <Pressable
-                key={m.id}
-                onPress={() => router.push({ pathname: "/ministerio/[id]", params: { id: m.id } })}
-                className="active:opacity-80"
-              >
-                <Card>
-                  <View className="flex-row items-center gap-3">
-                    <FotoMinisterio nombre={m.nombre} imagenUrl={m.imagen_url} size={44} />
-                    <Title numberOfLines={1} className="flex-1">
-                      {m.nombre}
-                    </Title>
-                    <Ionicons name="chevron-forward" size={18} color={colors.outline} />
-                  </View>
-                  <View className="mt-3 flex-row items-center gap-1.5 border-t border-black/5 pt-3">
-                    <Ionicons name="people-outline" size={13} color={colors.outline} />
-                    <Muted className="flex-1" numberOfLines={1}>
-                      {nombresLideres(m)}
-                    </Muted>
-                  </View>
-                </Card>
-              </Pressable>
-            ))}
-          </View>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={activos.isRefetching || inactivos.isRefetching} onRefresh={refrescar} />
+        }
+      >
+        {!activos.isPending && ministerios.length > 0 && (
+          <Label className="mb-2 px-1">Ministerios activos · {ministerios.length}</Label>
         )}
+        {lista}
 
-        {inactivos.length > 0 && (
-          <>
-            <Label className="mb-2 mt-7">Dados de baja ({inactivos.length})</Label>
-            <View className="gap-2.5">
-              {inactivos.map((m) => (
-                <Card key={m.id}>
-                  <Title numberOfLines={1}>{m.nombre}</Title>
-                  <View className="mt-3 rounded-lg bg-surface-low p-3">
-                    <View className="flex-row items-center gap-1.5">
-                      <Ionicons name="information-circle-outline" size={14} color={colors.outline} />
-                      <Label>Motivo de baja</Label>
-                    </View>
-                    <Body className="mt-1">{m.motivo_baja ?? "—"}</Body>
-                    {m.fecha_baja ? <Muted className="mt-1">Baja: {fechaBaja(m.fecha_baja)}</Muted> : null}
-                  </View>
-                  <View className="mt-3 self-start">
-                    <Button
-                      title="Reactivar"
-                      variant="outline"
-                      size="sm"
-                      onPress={() => onReactivar(m)}
-                      loading={reactivar.isPending}
+        {dadosDeBaja.length > 0 && (
+          <Animated.View layout={reacomodo} className="mt-7">
+            <Label className="mb-2 px-1">Dados de baja · {dadosDeBaja.length}</Label>
+            <BloqueLista>
+              {dadosDeBaja.map((m, i) => {
+                const enCurso = reactivar.isPending && reactivar.variables === m.id;
+                return (
+                  <Animated.View key={m.id} exiting={salida} layout={reacomodo}>
+                    <FilaLista
+                      primero={i === 0}
+                      inicio={<FotoMinisterio nombre={m.nombre} imagenUrl={m.imagen_url} size={44} />}
+                      titulo={m.nombre}
+                      detalle={`${m.motivo_baja ?? "Sin motivo cargado"}${m.fecha_baja ? ` · Baja: ${fechaBaja(m.fecha_baja)}` : ""}`}
+                      pie={
+                        errorDe === m.id ? (
+                          <Muted className="mt-1 text-danger" accessibilityLiveRegion="polite">
+                            No se pudo reactivar. Probá de nuevo.
+                          </Muted>
+                        ) : null
+                      }
+                      fin={
+                        <View>
+                          <Button
+                            title="Reactivar"
+                            variant="outline"
+                            size="sm"
+                            onPress={() => onReactivar(m)}
+                            disabled={reactivar.isPending}
+                            loading={enCurso}
+                          />
+                        </View>
+                      }
                     />
-                  </View>
-                </Card>
-              ))}
-            </View>
-          </>
+                  </Animated.View>
+                );
+              })}
+            </BloqueLista>
+          </Animated.View>
+        )}
+        {inactivos.isError && !inactivos.data && !activos.isPending && (
+          <Muted className="mt-6 px-1" style={{ color: colors.onSurfaceVariant }}>
+            No pudimos cargar los ministerios dados de baja. Deslizá hacia abajo para reintentar.
+          </Muted>
         )}
       </ScrollView>
-
-      {/* FAB */}
-      <Pressable
-        onPress={() => router.push("/ministerio/editar")}
-        style={{
-          shadowColor: "#04162e",
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.25,
-          shadowRadius: 10,
-          elevation: 6,
-        }}
-        className="absolute bottom-5 right-5 h-14 w-14 items-center justify-center rounded-full bg-navy active:opacity-90"
-      >
-        <Ionicons name="add" size={28} color="#fff" />
-      </Pressable>
+      <BotonFlotante etiqueta="Nuevo ministerio" onPress={() => router.push("/ministerio/editar")} />
     </Screen>
   );
 }

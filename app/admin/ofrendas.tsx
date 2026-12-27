@@ -1,18 +1,14 @@
-import { Cifra } from "../../components/Cifra";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import {
-  Body,
-  Card,
-  Headline,
-  Label,
-  Muted,
-  Screen,
-  SkeletonRows,
-  Title,
-} from "../../components/ui";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import Animated, { FadeInLeft, FadeInRight, ReduceMotion } from "react-native-reanimated";
+import { Cifra } from "../../components/Cifra";
+import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
+import { BloqueLista } from "../../components/FilaLista";
+import { Pulsable, pulsoSeleccion } from "../../components/Movimiento";
+import { SeccionDesplegable } from "../../components/SeccionDesplegable";
+import { Body, Card, Label, Muted, Screen, Skeleton } from "../../components/ui";
 import {
   addMonths,
   endOfMonth,
@@ -24,7 +20,7 @@ import {
 } from "../../lib/date";
 import { useOfrendasMinisterio } from "../../lib/queries/ministerios";
 import { useOfrendas } from "../../lib/queries/reuniones";
-import { cardShadow, colors } from "../../lib/theme";
+import { cardShadow, colors, fonts } from "../../lib/theme";
 
 // Resumen mensual de ofrendas (admin). El corte de permisos lo hacen el layout
 // de app/admin (UI) y la RLS de `reuniones` / `reuniones_ministerio` (real).
@@ -83,23 +79,77 @@ const ICONO: Record<Origen, keyof typeof Ionicons.glyphMap> = {
 // ofrendó pero no llega al 3% igual tiene que verse.
 function Barra({ pct, origen }: { pct: number; origen: Origen }) {
   return (
-    <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-mid">
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-mid"
+    >
       <View
-        style={{ width: `${pct > 0 ? Math.max(pct, 3) : 0}%` }}
-        className={`h-full rounded-full ${origen === "ministerio" ? "bg-gold" : "bg-navy"}`}
+        style={{
+          width: `${pct > 0 ? Math.max(pct, 3) : 0}%`,
+          backgroundColor: origen === "ministerio" ? colors.tertiary : colors.primary,
+        }}
+        className="h-full rounded-full"
       />
     </View>
   );
 }
 
+function mesTitulo(d: Date) {
+  const t = formatMesAnio(d);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function cuenta(n: number, uno: string, varios: string) {
+  return `${n} ${n === 1 ? uno : varios}`;
+}
+
+const separador = { borderTopWidth: 1, borderTopColor: colors.hairline };
+
+function IconoOrigen({ origen }: { origen: Origen }) {
+  return (
+    <View
+      className="h-8 w-8 items-center justify-center rounded-full"
+      style={{ backgroundColor: origen === "ministerio" ? colors.tertiaryContainer : colors.surfaceContainerHigh }}
+    >
+      <Ionicons name={ICONO[origen]} size={16} color={colors.primary} />
+    </View>
+  );
+}
+
+function Importe({ valor, apagado }: { valor: number; apagado?: boolean }) {
+  return (
+    <Text style={{ fontFamily: fonts.serifBold, fontSize: 16, lineHeight: 21, color: apagado ? colors.outline : colors.primary }}>
+      {formatMoneda(valor)}
+    </Text>
+  );
+}
+
+function Flecha({ icono, etiqueta, disabled, onPress }: {
+  icono: "chevron-back" | "chevron-forward";
+  etiqueta: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pulsable
+      tipo="boton"
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      accessibilityState={{ disabled }}
+      hitSlop={6}
+      className="h-10 w-10 items-center justify-center rounded-full bg-white"
+      style={[cardShadow, { opacity: disabled ? 0.35 : 1 }]}
+    >
+      <Ionicons name={icono} size={18} color={colors.primary} />
+    </Pulsable>
+  );
+}
+
 // Tarjeta de un libro (discipulados / ministerios) dentro del mes elegido.
-//
-// El ícono va en línea con el label, no en un círculo arriba: a media pantalla
-// apilar círculo + label + monto + recuento estiraba la tarjeta y dejaba aire
-// muerto debajo del recuento. Tampoco lleva `h-full`: las dos tarjetas ya
-// igualan altura por el `items-stretch` implícito de la fila, y un
-// `height: "100%"` contra un padre de altura automática es justamente lo que
-// puede dejarla más alta que su contenido.
+// Lleva al historial completo de ese libro (app/ofrendas.tsx).
 function TarjetaOrigen({
   origen,
   label,
@@ -114,20 +164,46 @@ function TarjetaOrigen({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} className="flex-1 active:opacity-80">
-      <Card className="p-4">
-        <View className="flex-row items-center gap-1.5">
-          <Ionicons name={ICONO[origen]} size={14} color={colors.primaryContainer} />
-          <Label className="flex-1">{label}</Label>
+    <Pulsable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${formatMoneda(total)}, ${cuenta(reuniones, "reunión", "reuniones")}`}
+      accessibilityHint="Abre el historial de este libro"
+      className="flex-1"
+    >
+      <Card className="p-4" style={cardShadow}>
+        <View className="flex-row items-center gap-2">
+          <IconoOrigen origen={origen} />
+          <Body className="flex-1" style={{ fontFamily: fonts.sansSemibold, color: colors.onSurfaceVariant }}>
+            {label}
+          </Body>
+          <Ionicons name="chevron-forward" size={16} color={colors.outline} />
         </View>
-        <Title className="mt-1.5" numberOfLines={1}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{ fontFamily: fonts.serifBold, fontSize: 20, lineHeight: 26, color: colors.primary, marginTop: 8 }}
+        >
           {formatMoneda(total)}
-        </Title>
-        <Muted className="mt-0.5">
-          {reuniones} {reuniones === 1 ? "reunión" : "reuniones"}
-        </Muted>
+        </Text>
+        <Muted style={{ color: colors.onSurfaceVariant }}>{cuenta(reuniones, "reunión", "reuniones")}</Muted>
       </Card>
-    </Pressable>
+    </Pulsable>
+  );
+}
+
+function Cargando() {
+  return (
+    <View className="p-4">
+      <Skeleton height={40} radius={20} />
+      <Skeleton height={150} radius={16} style={{ marginTop: 12 }} />
+      <View className="mt-4 flex-row gap-3">
+        <View className="flex-1"><Skeleton height={100} radius={16} /></View>
+        <View className="flex-1"><Skeleton height={100} radius={16} /></View>
+      </View>
+      <Skeleton width={90} height={11} style={{ marginTop: 24 }} />
+      <Skeleton height={180} radius={16} style={{ marginTop: 8 }} />
+    </View>
   );
 }
 
@@ -236,6 +312,41 @@ export default function AdminOfrendas() {
   }, [meses]);
 
   const [verReuniones, setVerReuniones] = useState(false);
+  // Hacia dónde se movió el mes: entra desde la derecha al avanzar y desde la
+  // izquierda al retroceder, como en Calendario.
+  const [haciaAdelante, setHaciaAdelante] = useState(true);
+  const irA = (nuevo: number) => {
+    if (nuevo === idx || nuevo < 0 || nuevo > MESES_VENTANA - 1) return;
+    pulsoSeleccion();
+    setHaciaAdelante(nuevo < idx);
+    setIdx(nuevo);
+  };
+  const entrada = (haciaAdelante ? FadeInRight : FadeInLeft).duration(220).reduceMotion(ReduceMotion.System);
+
+  const refrescar = () => {
+    void disc.refetch();
+    void min.refetch();
+  };
+
+  if (cargando) {
+    return (
+      <Screen>
+        <Cargando />
+      </Screen>
+    );
+  }
+
+  // Sin uno de los dos libros el total del mes sería falso: mejor no mostrar
+  // ningún número que mostrar la mitad.
+  if (disc.isError || min.isError) {
+    return (
+      <Screen>
+        <View className="p-4 pt-6">
+          <ErrorCarga reintentar={refrescar} />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -243,230 +354,209 @@ export default function AdminOfrendas() {
         className="flex-1"
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={disc.isRefetching || min.isRefetching} onRefresh={refrescar} />
+        }
       >
         {/* Navegación de mes — los extremos de la ventana apagan la flecha */}
         <View className="mb-3 flex-row items-center justify-between">
-          <Pressable
-            onPress={() => setIdx((i) => Math.min(i + 1, MESES_VENTANA - 1))}
+          <Flecha
+            icono="chevron-back"
+            etiqueta="Mes anterior"
             disabled={idx >= MESES_VENTANA - 1}
-            className={`h-9 w-9 items-center justify-center rounded-full bg-surface-mid active:opacity-70 ${
-              idx >= MESES_VENTANA - 1 ? "opacity-30" : ""
-            }`}
-          >
-            <Ionicons name="chevron-back" size={18} color={colors.primary} />
-          </Pressable>
-          <Title className="text-base capitalize">{formatMesAnio(mes.fecha)}</Title>
-          <Pressable
-            onPress={() => setIdx((i) => Math.max(i - 1, 0))}
-            disabled={idx === 0}
-            className={`h-9 w-9 items-center justify-center rounded-full bg-surface-mid active:opacity-70 ${
-              idx === 0 ? "opacity-30" : ""
-            }`}
-          >
-            <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-          </Pressable>
+            onPress={() => irA(idx + 1)}
+          />
+          <View accessible accessibilityRole="header" accessibilityLiveRegion="polite">
+            <Text style={{ fontFamily: fonts.serifBold, fontSize: 19, lineHeight: 25, color: colors.primary }}>
+              {mesTitulo(mes.fecha)}
+            </Text>
+          </View>
+          <Flecha icono="chevron-forward" etiqueta="Mes siguiente" disabled={idx === 0} onPress={() => irA(idx - 1)} />
         </View>
 
-        {/* Total del mes. No usa `Card`: su `bg-surface` blanco chocaría con el
-            navy (mismo motivo que GrupoDestacado en (tabs)/index.tsx). */}
-        <View
-          style={[
-            cardShadow,
-            {
-              experimental_backgroundImage: `linear-gradient(135deg, ${colors.primary} 0%, ${colors.primaryContainer} 100%)`,
-            },
-          ]}
-          className="mb-4 overflow-hidden rounded-2xl bg-navy p-5"
-        >
+        <Animated.View key={mes.clave} entering={entrada}>
+          {/* Total del mes. No usa `Card`: su `bg-surface` blanco chocaría con el
+              navy (mismo motivo que GrupoDestacado en (tabs)/index.tsx). */}
           <View
-            pointerEvents="none"
-            style={{ position: "absolute", right: -18, bottom: -26 }}
-            className="opacity-10"
+            style={[
+              cardShadow,
+              {
+                experimental_backgroundImage: `linear-gradient(135deg, ${colors.primary} 0%, ${colors.primaryContainer} 100%)`,
+              },
+            ]}
+            className="mb-4 overflow-hidden rounded-2xl bg-navy p-5"
           >
-            <Ionicons name="wallet" size={140} color={colors.tertiaryDim} />
-          </View>
-          <Label className="text-navy-soft">Total del mes</Label>
-          <View className="mt-1"><Cifra formato="moneda" clara valor={totalesListos ? mes.total : null} /></View>
-          {/* `navy-soft` y no `navy-on`: el #8292b0 sobre navy no llega a AA */}
-          <Body className="mt-0.5 text-navy-soft">
-            {mes.filas.length} {mes.filas.length === 1 ? "reunión" : "reuniones"} ·{" "}
-            {grupos.length} {grupos.length === 1 ? "grupo" : "grupos"}
-          </Body>
-          {variacion !== null ? (
-            <View className="mt-3 flex-row items-center gap-1.5">
-              <Ionicons
-                name={variacion >= 0 ? "trending-up" : "trending-down"}
-                size={15}
-                color={colors.tertiaryDim}
-              />
-              <Muted className="text-gold-dim">
-                {variacion >= 0 ? "+" : ""}
-                {variacion.toFixed(0)}% vs. {formatMesAnio(anterior.fecha)}
-              </Muted>
+            <View pointerEvents="none" style={{ position: "absolute", right: -18, bottom: -26 }} className="opacity-10">
+              <Ionicons name="wallet" size={140} color={colors.tertiaryDim} />
             </View>
-          ) : anterior && mes.total > 0 ? (
-            <View className="mt-3 flex-row items-center gap-1.5">
-              <Ionicons name="trending-up" size={15} color={colors.tertiaryDim} />
-              <Muted className="text-gold-dim">
-                Sin ofrendas en {formatMesAnio(anterior.fecha)}
-              </Muted>
+            <Label className="text-navy-soft">Total del mes</Label>
+            <View className="mt-1">
+              <Cifra formato="moneda" clara valor={totalesListos ? mes.total : null} />
             </View>
-          ) : null}
-        </View>
-
-        {/* Los dos libros, cada uno con su historial completo a un toque */}
-        <View className="mb-5 flex-row gap-3">
-          <TarjetaOrigen
-            origen="discipulado"
-            label="Discipulados"
-            total={mes.discipulados}
-            reuniones={reunionesDisc}
-            onPress={() =>
-              router.push({ pathname: "/ofrendas", params: { origen: "discipulado" } })
-            }
-          />
-          <TarjetaOrigen
-            origen="ministerio"
-            label="Ministerios"
-            total={mes.ministerios}
-            reuniones={reunionesMin}
-            onPress={() =>
-              router.push({ pathname: "/ofrendas", params: { origen: "ministerio" } })
-            }
-          />
-        </View>
-
-        {/* Desglose por grupo */}
-        <Headline className="mb-3">Por grupo</Headline>
-        {cargando ? (
-          <SkeletonRows count={3} />
-        ) : grupos.length === 0 ? (
-          <Card>
-            <Muted>No hay ofrendas registradas en este mes.</Muted>
-          </Card>
-        ) : (
-          <View className="gap-2.5">
-            {grupos.map((g) => {
-              const pct = mes.total > 0 ? (g.total / mes.total) * 100 : 0;
-              return (
-                <Card key={`${g.origen}:${g.nombre}`} className="p-4">
-                  <View className="flex-row items-center gap-2.5">
-                    <Ionicons
-                      name={ICONO[g.origen]}
-                      size={16}
-                      color={
-                        g.origen === "ministerio" ? colors.tertiary : colors.primaryContainer
-                      }
-                    />
-                    <View className="flex-1">
-                      <Body className="text-ink" numberOfLines={1}>
-                        {g.nombre}
-                      </Body>
-                      <Muted>
-                        {g.reuniones} {g.reuniones === 1 ? "reunión" : "reuniones"} ·{" "}
-                        {pct.toFixed(0)}%
-                      </Muted>
-                    </View>
-                    <Title className="text-base">{formatMoneda(g.total)}</Title>
-                  </View>
-                  <Barra pct={pct} origen={g.origen} />
-                </Card>
-              );
-            })}
-          </View>
-        )}
-
-        {/* Detalle reunión por reunión del mes elegido */}
-        {mes.filas.length > 0 && (
-          <Card className="mt-5 overflow-hidden p-0">
-            <Pressable
-              onPress={() => setVerReuniones((v) => !v)}
-              className="flex-row items-center gap-3 p-4 active:opacity-80"
-            >
-              <View className="flex-1">
-                <Title className="text-base">Reuniones del mes</Title>
-                <Muted>
-                  {mes.filas.length} {mes.filas.length === 1 ? "registro" : "registros"}
+            {/* `navy-soft` y no `navy-on`: el #8292b0 sobre navy no llega a AA */}
+            <Body className="mt-0.5 text-navy-soft">
+              {cuenta(mes.filas.length, "reunión", "reuniones")} · {cuenta(grupos.length, "grupo", "grupos")}
+            </Body>
+            {variacion !== null ? (
+              <View className="mt-3 flex-row items-center gap-1.5">
+                <Ionicons name={variacion >= 0 ? "trending-up" : "trending-down"} size={15} color={colors.tertiaryDim} />
+                <Muted className="text-gold-dim">
+                  {variacion >= 0 ? "+" : ""}
+                  {variacion.toFixed(0)}% respecto de {formatMesAnio(anterior.fecha)}
                 </Muted>
               </View>
-              <Ionicons
-                name={verReuniones ? "chevron-up" : "chevron-down"}
-                size={18}
-                color={colors.outline}
-              />
-            </Pressable>
-            {verReuniones && (
-              <View className="border-t border-black/10">
-                {mes.filas.map((f) => (
-                  <Pressable
-                    key={`${f.origen}:${f.id}`}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/reunion/[id]",
-                        params: { id: f.id, origen: f.origen },
-                      })
-                    }
-                    className="flex-row items-center gap-3 border-b border-black/5 px-4 py-3 active:opacity-80"
-                  >
-                    <Ionicons
-                      name={ICONO[f.origen]}
-                      size={16}
-                      color={
-                        f.origen === "ministerio" ? colors.tertiary : colors.primaryContainer
-                      }
-                    />
-                    <View className="flex-1">
-                      <Body className="text-ink" numberOfLines={1}>
-                        {f.nombre}
-                      </Body>
-                      <Muted>{formatFechaCorta(f.fecha)}</Muted>
-                    </View>
-                    <Body className="text-ink">{formatMoneda(f.monto)}</Body>
-                  </Pressable>
-                ))}
+            ) : anterior && mes.total > 0 ? (
+              <View className="mt-3 flex-row items-center gap-1.5">
+                <Ionicons name="trending-up" size={15} color={colors.tertiaryDim} />
+                <Muted className="text-gold-dim">Sin ofrendas en {formatMesAnio(anterior.fecha)}</Muted>
               </View>
-            )}
-          </Card>
-        )}
+            ) : null}
+          </View>
 
-        {/* Evolución de la ventana — tocar un mes lo trae arriba.
-            Una sola tarjeta con filas propias, no una `Card` por mes: el mes
-            activo se pinta con `bg-surface-low` y dos clases de fondo en el
-            mismo className no garantizan cuál gana (ver (tabs)/index.tsx). */}
-        <Headline className="mb-3 mt-6">Últimos {MESES_VENTANA} meses</Headline>
-        <Card className="overflow-hidden p-0">
+          {/* Los dos libros, cada uno con su historial completo a un toque */}
+          <View className="mb-6 flex-row gap-3">
+            <TarjetaOrigen
+              origen="discipulado"
+              label="Discipulados"
+              total={mes.discipulados}
+              reuniones={reunionesDisc}
+              onPress={() => router.push({ pathname: "/ofrendas", params: { origen: "discipulado" } })}
+            />
+            <TarjetaOrigen
+              origen="ministerio"
+              label="Ministerios"
+              total={mes.ministerios}
+              reuniones={reunionesMin}
+              onPress={() => router.push({ pathname: "/ofrendas", params: { origen: "ministerio" } })}
+            />
+          </View>
+
+          {/* Desglose por grupo */}
+          <Label className="mb-2 px-1">Por grupo</Label>
+          {grupos.length === 0 ? (
+            <EstadoVacio
+              icono="wallet-outline"
+              titulo="Sin ofrendas este mes"
+              detalle="Cuando se registre una reunión con ofrenda, vas a ver acá cuánto aportó cada grupo."
+              accion={idx < MESES_VENTANA - 1 ? { texto: "Ver el mes anterior", ejecutar: () => irA(idx + 1) } : undefined}
+            />
+          ) : (
+            <BloqueLista>
+              {grupos.map((g, i) => {
+                const pct = mes.total > 0 ? (g.total / mes.total) * 100 : 0;
+                return (
+                  <View
+                    key={`${g.origen}:${g.nombre}`}
+                    accessible
+                    accessibilityLabel={`${g.nombre}: ${formatMoneda(g.total)}, ${pct.toFixed(0)}% del mes, ${cuenta(g.reuniones, "reunión", "reuniones")}`}
+                    className="py-3.5"
+                    style={i ? separador : undefined}
+                  >
+                    <View className="flex-row items-center gap-3">
+                      <IconoOrigen origen={g.origen} />
+                      <View className="flex-1">
+                        <Body className="text-ink" numberOfLines={1}>{g.nombre}</Body>
+                        <Muted style={{ color: colors.onSurfaceVariant }}>
+                          {cuenta(g.reuniones, "reunión", "reuniones")} · {pct.toFixed(0)}%
+                        </Muted>
+                      </View>
+                      <Importe valor={g.total} />
+                    </View>
+                    <Barra pct={pct} origen={g.origen} />
+                  </View>
+                );
+              })}
+            </BloqueLista>
+          )}
+
+          {/* Detalle reunión por reunión del mes elegido */}
+          {mes.filas.length > 0 && (
+            <View className="mt-4">
+              <BloqueLista>
+                <Pulsable
+                  onPress={() => setVerReuniones((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: verReuniones }}
+                  accessibilityLabel={`Reuniones del mes, ${cuenta(mes.filas.length, "registro", "registros")}`}
+                  className="flex-row items-center gap-3 py-4"
+                >
+                  <View className="flex-1">
+                    <Body className="text-ink" style={{ fontFamily: fonts.sansSemibold }}>Reuniones del mes</Body>
+                    <Muted style={{ color: colors.onSurfaceVariant }}>
+                      {cuenta(mes.filas.length, "registro", "registros")}
+                    </Muted>
+                  </View>
+                  <Ionicons name={verReuniones ? "chevron-up" : "chevron-down"} size={18} color={colors.outline} />
+                </Pulsable>
+                <SeccionDesplegable abierta={verReuniones}>
+                  {mes.filas.map((f) => (
+                    <Pulsable
+                      key={`${f.origen}:${f.id}`}
+                      onPress={() => router.push({ pathname: "/reunion/[id]", params: { id: f.id, origen: f.origen } })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${f.nombre}, ${formatFechaCorta(f.fecha)}: ${formatMoneda(f.monto)}`}
+                      accessibilityHint="Abre la reunión"
+                      className="flex-row items-center gap-3 py-3"
+                      style={separador}
+                    >
+                      <IconoOrigen origen={f.origen} />
+                      <View className="flex-1">
+                        <Body className="text-ink" numberOfLines={1}>{f.nombre}</Body>
+                        <Muted style={{ color: colors.onSurfaceVariant }}>{formatFechaCorta(f.fecha)}</Muted>
+                      </View>
+                      <Body style={{ fontFamily: fonts.sansSemibold, color: colors.primary }}>{formatMoneda(f.monto)}</Body>
+                    </Pulsable>
+                  ))}
+                </SeccionDesplegable>
+              </BloqueLista>
+            </View>
+          )}
+        </Animated.View>
+
+        {/* Evolución de la ventana — tocar un mes lo trae arriba. */}
+        <Label className="mb-2 mt-7 px-1">Últimos {MESES_VENTANA} meses</Label>
+        <BloqueLista>
           {meses.map((m, i) => {
             const pct = maxMes > 0 ? (m.total / maxMes) * 100 : 0;
             const activo = i === idx;
             return (
-              <Pressable
+              <Pulsable
                 key={m.clave}
-                onPress={() => setIdx(i)}
-                className={`border-b border-black/5 px-4 py-3 active:opacity-80 ${
-                  activo ? "bg-surface-low" : ""
-                }`}
+                onPress={() => irA(i)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activo }}
+                accessibilityLabel={`${mesTitulo(m.fecha)}: ${formatMoneda(m.total)}`}
+                className="-mx-4 px-4 py-3"
+                style={[
+                  i ? separador : undefined,
+                  activo ? { backgroundColor: colors.surfaceContainerLow } : undefined,
+                ]}
               >
                 <View className="flex-row items-center gap-3">
-                  <Body className="flex-1 capitalize text-ink" numberOfLines={1}>
-                    {formatMesAnio(m.fecha)}
+                  {activo && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: colors.tertiary }} />}
+                  <Body
+                    className="flex-1 text-ink"
+                    numberOfLines={1}
+                    style={activo ? { fontFamily: fonts.sansSemibold } : undefined}
+                  >
+                    {mesTitulo(m.fecha)}
                   </Body>
-                  <Title className={`text-base ${m.total > 0 ? "" : "text-ink-muted"}`}>
-                    {formatMoneda(m.total)}
-                  </Title>
+                  <Importe valor={m.total} apagado={m.total === 0} />
                 </View>
                 <Barra pct={pct} origen="discipulado" />
-              </Pressable>
+              </Pulsable>
             );
           })}
-        </Card>
+        </BloqueLista>
 
         {/* Acumulado de la ventana */}
-        <Card className="mt-5">
+        <Card className="mt-5" style={cardShadow}>
           <Label>Acumulado · últimos {MESES_VENTANA} meses</Label>
-          <View className="mt-1"><Cifra formato="moneda" valor={totalesListos ? totalVentana : null} /></View>
-          <Muted className="mt-1">
-            Promedio {formatMoneda(promedio)} por mes con ofrendas · {filas.length}{" "}
-            {filas.length === 1 ? "reunión" : "reuniones"}
+          <View className="mt-1">
+            <Cifra formato="moneda" valor={totalesListos ? totalVentana : null} />
+          </View>
+          <Muted className="mt-1" style={{ color: colors.onSurfaceVariant }}>
+            Promedio {formatMoneda(promedio)} por mes con ofrendas · {cuenta(filas.length, "reunión", "reuniones")}
           </Muted>
         </Card>
       </ScrollView>

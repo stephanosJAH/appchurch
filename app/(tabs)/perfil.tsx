@@ -1,19 +1,19 @@
-import Animated, { FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { FadeOut, ZoomIn, useReducedMotion } from "react-native-reanimated";
 import { useMiniatura } from "../../components/Transiciones";
-import { Cifra, FormatoCifra, useVisible, useConteo } from "../../components/Cifra";
+import { Cifra, useVisible, useConteo } from "../../components/Cifra";
 import { ScrollPortada } from "../../components/ScrollPortada";
 import { Pulsable } from "../../components/Movimiento";
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused, useRouter } from "expo-router";
-import { ReactNode, useEffect, useMemo } from "react";
-import { Alert, Image, Text, View } from "react-native";
+import { ReactNode, useMemo } from "react";
+import { Alert, Image, Text, useWindowDimensions, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { FotoMinisterio } from "../../components/FotoMinisterio";
 import { FotoPerfil, FotoPerfilEditable } from "../../components/FotoPerfil";
 import { VersionApp } from "../../components/VersionApp";
-import { Avatar, Body, Button, Card, Chip, Headline, Label, Muted, Screen } from "../../components/ui";
+import { Avatar, Body, Skeleton, Chip, Headline, Label, Muted, Screen } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { toISODate } from "../../lib/date";
 import { usePendientes } from "../../lib/queries/profiles";
@@ -27,6 +27,7 @@ import {
 import { useParticipaciones } from "../../lib/queries/participaciones";
 import { useReunionesMes } from "../../lib/queries/reuniones";
 import { abrirAdjunto } from "../../lib/storage";
+import { EnlacesAyuda } from "../../components/EnlacesAyuda";
 import { acuarela, cardShadow, colors, fonts } from "../../lib/theme";
 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -102,71 +103,53 @@ function FilaMinisterio({ nombre, imagen, label, last, abrir }: {
   );
 }
 
-function StatCard({
-  icon,
-  label,
-  value,
-  formato,
-  hint,
-  onPress,
-  cta = "Ver desglose",
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value: number | null;
-  formato?: FormatoCifra;
-  hint?: string;
-  onPress?: () => void;
-  cta?: string;
+function ValorResumen({ valor, moneda, reintentar }: {
+  valor: number | null;
+  moneda?: boolean;
+  reintentar?: () => void;
 }) {
-  const { ref, listo, visible } = useVisible(true);
-  const reducido = useReducedMotion();
-  // La tarjeta es legible incluso si no se puede medir su posición.
-  const progreso = useSharedValue(1);
-  useEffect(() => {
-    if (!visible || reducido) return;
-    progreso.value = 0;
-    progreso.value = withTiming(1, { duration: 240 });
-  }, [visible, reducido, progreso]);
-  const entrada = useAnimatedStyle(() => ({
-    opacity: 0.45 + 0.55 * progreso.value,
-    transform: [{ translateY: 9 * (1 - progreso.value) }],
-  }));
-  const inner = (
-    <Card>
-      <View className="flex-row items-start justify-between">
-        <View className="flex-1">
-          <Label>{label}</Label>
-          <View className="mt-1">
-            <Cifra valor={value} formato={formato} />
+  if (valor != null) return <Cifra compacta valor={valor} formato={moneda ? "moneda" : "cantidad"} />;
+  if (!reintentar) return <Skeleton width={moneda ? 100 : 42} height={26} />;
+  return (
+    <Pulsable tipo="boton" accessibilityRole="button" onPress={reintentar} className="py-2">
+      <Muted style={{ color: colors.error }}>No se pudo cargar. Reintentar</Muted>
+    </Pulsable>
+  );
+}
+
+function OfrendaResumen({ origen, total, reuniones, reintentar }: {
+  origen: "ministerio" | "discipulado";
+  total: number | null;
+  reuniones: number;
+  reintentar?: () => void;
+}) {
+  const router = useRouter();
+  const ministerio = origen === "ministerio";
+  const contenido = (
+    <View className="flex-row items-center gap-3 py-3.5" style={{ borderTopWidth: 1, borderColor: colors.hairline }}>
+      <View className="h-10 w-10 items-center justify-center rounded-full bg-gold-container">
+        <Ionicons name={ministerio ? "sparkles-outline" : "git-network-outline"} size={20} color={colors.primary} />
+      </View>
+      <View className="flex-1 gap-1">
+        <Body style={{ fontFamily: fonts.sansSemibold, color: colors.onSurface }}>
+          {ministerio ? "Ofrendas de ministerios" : "Ofrendas de discipulados"}
+        </Body>
+        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+          <View style={{ maxWidth: "100%" }}>
+            <ValorResumen valor={total} moneda reintentar={reintentar} />
           </View>
-          {hint && value != null ? (
-            <View className="mt-1 flex-row items-center gap-1">
-              <Ionicons name="trending-up" size={14} color={colors.tertiary} />
-              <Muted className="text-gold">{hint}</Muted>
-            </View>
-          ) : null}
-          {onPress ? (
-            <View className="mt-2 flex-row items-center gap-1">
-              <Muted className="text-navy">{cta}</Muted>
-              <Ionicons name="chevron-forward" size={13} color={colors.primary} />
-            </View>
-          ) : null}
-        </View>
-        <View className="h-12 w-12 items-center justify-center rounded-full bg-surface-mid">
-          <Ionicons name={icon} size={24} color={colors.primaryContainer} />
+          {total != null && <Muted>{reuniones === 1 ? "1 reunión" : reuniones + " reuniones"}</Muted>}
         </View>
       </View>
-    </Card>
+      {total != null && <Ionicons name="chevron-forward" size={18} color={colors.outline} />}
+    </View>
   );
+  if (total == null) return contenido;
   return (
-    <Animated.View ref={ref} collapsable={false} onLayout={() => { listo.value = true; }} style={entrada}>
-      {onPress ? (
-        <Pulsable onPress={onPress} className="active:opacity-80">
-          {inner}
-        </Pulsable>
-      ) : inner}
-    </Animated.View>
+    <Pulsable accessibilityRole="button" accessibilityHint="Ver desglose de ofrendas"
+      onPress={() => router.push({ pathname: "/ofrendas", params: { origen } })}>
+      {contenido}
+    </Pulsable>
   );
 }
 
@@ -180,6 +163,8 @@ const ROL_LABEL: Record<string, string> = {
 export default function Perfil() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const apilar = width / fontScale < 350;
   const enFoco = useIsFocused();
   const { profile, isAdmin, esObrero, signOut } = useAuth();
   const { data: pendientes = [] } = usePendientes(esObrero);
@@ -187,19 +172,23 @@ export default function Perfil() {
 
   // Resumen mensual de gestión (ofrendas, miembros del grupo, actividades):
   // solo obrero/admin. Un miembro no gestiona grupos ni ve ofrendas.
-  const { data: discipulados = [], isSuccess: discipuladosListos } = useDiscipulados();
-  const { data: eventosVigentes = [], isSuccess: eventosVigentesListos } = useEventosVigentes();
+  const discipuladosQ = useDiscipulados();
+  const eventosVigentesQ = useEventosVigentes();
+  const { data: eventosVigentes = [] } = eventosVigentesQ;
   // Solo actividades/anuncios, sin las reuniones de discipulado.
   const eventos = eventosVigentes.filter((e) => e.tipo !== "discipulado" && !e.discipulado_id);
   // Padrón completo (no el directorio, que excluye menores y a quienes no
   // tienen fecha de nacimiento cargada).
-  const { data: miembros = [], isSuccess: miembrosListos } = useMiembros();
+  const miembrosQ = useMiembros();
   // Un discipulador lidera a lo sumo un grupo (constraint 1:1); sus "miembros"
   // son las participaciones activas de ese grupo, no el padrón completo.
-  const miDiscipulado = discipulados.find((d) => d.discipulador_id === profile?.id);
-  const { data: misParticipaciones = [], isSuccess: misParticipacionesListos } = useParticipaciones(
+  const miDiscipulado = discipuladosQ.data?.find((d) => d.discipulador_id === profile?.id);
+  const misParticipacionesQ = useParticipaciones(
     isAdmin ? "" : miDiscipulado?.id ?? ""
   );
+  const consultaMiembros = isAdmin ? miembrosQ : miDiscipulado ? misParticipacionesQ : discipuladosQ;
+  const cantidadMiembros = isAdmin ? miembrosQ.data?.length ?? null
+    : miDiscipulado ? misParticipacionesQ.data?.length ?? null : discipuladosQ.data ? 0 : null;
   const { desde, hasta, mesLabel } = useMemo(() => {
     const now = new Date();
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -210,9 +199,9 @@ export default function Perfil() {
       mesLabel: now.toLocaleDateString("es-AR", { month: "long", year: "numeric" }),
     };
   }, []);
-  const { data: reunionesMes = [], isSuccess: reunionesMesListos } = useReunionesMes(desde, hasta);
+  const reunionesMesQ = useReunionesMes(desde, hasta);
   // ofrenda_total llega como string (numeric de Postgres): coercionar antes de sumar.
-  const ofrendasMes = reunionesMes.reduce((s, r) => s + Number(r.ofrenda_total ?? 0), 0);
+  const ofrendasMes = reunionesMesQ.data?.reduce((s, r) => s + Number(r.ofrenda_total ?? 0), 0);
 
   // Ministerios: NO se gatean por rol. Un líder de ministerio puede ser
   // `miembro` (el poder viene de la asignación), así que la pregunta se le hace
@@ -221,12 +210,12 @@ export default function Perfil() {
   const ministeriosQueLidero = misMinisterios.filter((m) => m.soy_lider);
   const gestionaMinisterios = isAdmin || ministeriosQueLidero.length > 0;
   // Libro de ofrendas separado del de discipulados (dos tablas, ver 0025).
-  const { data: reunionesMinMes = [], isSuccess: reunionesMinMesListos } = useReunionesMinisterioMes(
+  const reunionesMinMesQ = useReunionesMinisterioMes(
     desde,
     hasta,
     gestionaMinisterios
   );
-  const ofrendasMinisterioMes = reunionesMinMes.reduce(
+  const ofrendasMinisterioMes = reunionesMinMesQ.data?.reduce(
     (s, r) => s + Number(r.ofrenda_total ?? 0),
     0
   );
@@ -320,89 +309,74 @@ export default function Perfil() {
             </Seccion>
           )}
 
-          {/* El resumen mensual es de gestión, y "gestión" ya no equivale a
-              obrero: un líder de ministerio puede ser `miembro`. Cada tarjeta
-              aparece según lo que la persona realmente administra. */}
           {(esObrero || gestionaMinisterios) && (
-            <View className="mb-6">
-              <View className="mb-3 flex-row items-end justify-between">
-                <Headline>Resumen mensual</Headline>
-                <Muted className="capitalize">{mesLabel}</Muted>
+            <Seccion titulo="Resumen mensual">
+              <View className="flex-row items-center gap-2 py-3">
+                <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+                <Text style={{ flex: 1, fontFamily: fonts.sansBold, fontSize: 16, color: colors.primary }}>
+                  {mesLabel.charAt(0).toUpperCase() + mesLabel.slice(1)}
+                </Text>
               </View>
-              <View className="gap-3">
-                {gestionaMinisterios && (
-                  <StatCard
-                    icon="sparkles-outline"
-                    label="Ofrendas de ministerios"
-                    value={reunionesMinMesListos ? ofrendasMinisterioMes : null}
-                    formato="moneda"
-                    hint={`${reunionesMinMes.length} reuniones este mes`}
-                    onPress={() =>
-                      router.push({ pathname: "/ofrendas", params: { origen: "ministerio" } })
-                    }
-                  />
-                )}
-                {esObrero && (
+              {gestionaMinisterios && (
+                <OfrendaResumen origen="ministerio" total={ofrendasMinisterioMes ?? null}
+                  reuniones={reunionesMinMesQ.data?.length ?? 0}
+                  reintentar={reunionesMinMesQ.isError ? () => void reunionesMinMesQ.refetch() : undefined} />
+              )}
+              {esObrero && (
                 <>
-                <StatCard
-                  icon="wallet-outline"
-                  label="Ofrendas de discipulados"
-                  value={reunionesMesListos ? ofrendasMes : null}
-                  formato="moneda"
-                  hint={`${reunionesMes.length} reuniones este mes`}
-                  onPress={() =>
-                    router.push({ pathname: "/ofrendas", params: { origen: "discipulado" } })
-                  }
-                />
-                {isAdmin ? (
-                  <StatCard
-                    icon="people-outline"
-                    label="Miembros"
-                    value={miembrosListos ? miembros.length : null}
-                  />
-                ) : (
-                  <StatCard
-                    icon="people-outline"
-                    label="Miembros de tu discipulado"
-                    value={discipuladosListos && (!miDiscipulado || misParticipacionesListos) ? misParticipaciones.length : null}
-                    onPress={miDiscipulado ? () => router.push(`/discipulado/${miDiscipulado.id}`) : undefined}
-                    cta="Ver miembros"
-                  />
-                )}
-                <StatCard
-                  icon="calendar-outline"
-                  label="Actividades vigentes"
-                  value={eventosVigentesListos ? eventos.length : null}
-                />
+                  <OfrendaResumen origen="discipulado" total={ofrendasMes ?? null}
+                    reuniones={reunionesMesQ.data?.length ?? 0}
+                    reintentar={reunionesMesQ.isError ? () => void reunionesMesQ.refetch() : undefined} />
+                  <View className={apilar ? "" : "flex-row"}
+                    style={{ borderTopWidth: 1, borderColor: colors.hairline }}>
+                    <View className={apilar ? "py-3" : "flex-1 py-3 pr-3"}>
+                      {!isAdmin && miDiscipulado && cantidadMiembros != null ? (
+                        <Pulsable accessibilityRole="button" accessibilityHint="Ver miembros"
+                          onPress={() => router.push(`/discipulado/${miDiscipulado.id}`)}>
+                          <Muted>Miembros de tu discipulado</Muted>
+                          <View className="flex-row items-center justify-between">
+                            <ValorResumen valor={cantidadMiembros} />
+                            <Ionicons name="chevron-forward" size={16} color={colors.outline} />
+                          </View>
+                        </Pulsable>
+                      ) : (
+                        <>
+                          <Muted>{isAdmin ? "Miembros" : "Miembros de tu discipulado"}</Muted>
+                          <ValorResumen valor={cantidadMiembros} reintentar={consultaMiembros.isError
+                            ? () => void consultaMiembros.refetch() : undefined} />
+                        </>
+                      )}
+                    </View>
+                    <View className={apilar ? "py-3" : "flex-1 py-3 pl-3"}
+                      style={{ borderColor: colors.hairline, borderLeftWidth: apilar ? 0 : 1, borderTopWidth: apilar ? 1 : 0 }}>
+                      <Muted>Actividades vigentes</Muted>
+                      <ValorResumen valor={eventosVigentesQ.data ? eventos.length : null}
+                        reintentar={eventosVigentesQ.isError ? () => void eventosVigentesQ.refetch() : undefined} />
+                    </View>
+                  </View>
                 </>
-                )}
-              </View>
-            </View>
+              )}
+            </Seccion>
           )}
 
           {isAdmin && (
             <Seccion titulo="Administración">
-              {/* <Row icon="person-circle-outline" label="Cuentas" onPress={() => router.push("/admin/usuarios")} /> */}
-              <Row icon="people-outline" label="Miembros" onPress={() => router.push("/admin/miembros")} />
-              <Row icon="git-network-outline" label="Discipulados" onPress={() => router.push("/admin/discipulados")} />
-              <Row icon="archive-outline" label="Discipulados dados de baja" onPress={() => router.push("/admin/bajas")} />
-              <Row icon="sparkles-outline" label="Ministerios" onPress={() => router.push("/admin/ministerios")} />
-              <Row icon="megaphone-outline" label="Actividades / Eventos" onPress={() => router.push("/admin/eventos")} />
-              {/* Reunión del cuerpo de obreros: participantes + acta. No cuelga de
-                  un discipulado ni de un ministerio y no registra ofrenda, así que
-                  no aparece en las tarjetas de gestión de arriba ni en Ofrendas.
-                  Ver supabase/migrations/0031_reuniones_obreros.sql. */}
-              <Row icon="clipboard-outline" label="Reunión de obreros" onPress={() => router.push("/admin/reuniones-obreros")} />
-              {/* Misma forma que la de obreros, en tablas propias (0041). */}
-              <Row icon="people-circle-outline" label="Reunión general" onPress={() => router.push("/admin/reuniones-generales")} />
-              {/* Único lugar que suma los dos libros (discipulados + ministerios);
-                  las tarjetas de arriba siguen yendo a uno solo. */}
-              <Row icon="wallet-outline" label="Ofrendas" onPress={() => router.push("/admin/ofrendas")} last />
+              <Row icon="grid-outline" label="Menú de administración" onPress={() => router.push("/admin")} last />
             </Seccion>
           )}
 
           {/* «Eliminar mi cuenta» vive al pie de Mis datos personales. */}
-          <Button title="Cerrar sesión" variant="danger" onPress={confirmSignOut} />
+          <Pulsable
+            tipo="boton"
+            onPress={confirmSignOut}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar sesión"
+            className="flex-row items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5"
+            style={cardShadow}
+          >
+            <Ionicons name="log-out-outline" size={21} color={colors.error} />
+            <Body style={{ fontFamily: fonts.sansSemibold, color: colors.error }}>Cerrar sesión</Body>
+          </Pulsable>
 
           {/* Crédito del desarrollador. URL fija y https, pero igual pasa por
               abrirAdjunto() como todo Linking de la app. */}
@@ -419,6 +393,7 @@ export default function Perfil() {
             />
             <Muted>UPAMPI</Muted>
           </Pulsable>
+          <EnlacesAyuda />
           <VersionApp />
         </View>
       </ScrollPortada>

@@ -1,84 +1,154 @@
-import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
-import { confirmarGuardado } from "../../components/Confirmacion";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Alert, Image, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, Image, RefreshControl, ScrollView, View } from "react-native";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { BotonFlotante } from "../../components/BotonFlotante";
+import { confirmarGuardado } from "../../components/Confirmacion";
+import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
+import { AccionFila, BloqueLista, FilaLista, FilasCargando } from "../../components/FilaLista";
 import { EtiquetaMinisterio } from "../../components/SelectorAlcance";
-import { Body, Button, Card, Chip, KeyboardScrollView, Label, Muted, Title } from "../../components/ui";
+import { Label, Muted, Screen } from "../../components/ui";
 import { formatDiasSemana, formatHora } from "../../lib/date";
 import { useActividadesAdmin, useDeleteActividad } from "../../lib/queries/actividades";
-import { aTextoPlano } from "../../lib/richText";
 import { colors } from "../../lib/theme";
+import { Actividad } from "../../lib/types";
 
 // Listado de gestión de todas las actividades semanales (de la iglesia y de
 // cada ministerio). El formulario vive en app/actividad-semanal/editar.tsx,
 // fuera de `admin/`, porque también lo usan los líderes de ministerio (0044).
+
+const salida = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
+const reacomodo = LinearTransition.duration(190).reduceMotion(ReduceMotion.System);
+
+function horario(a: Actividad) {
+  return `${formatDiasSemana(a.dias_semana)} · ${formatHora(a.hora_inicio)}${a.hora_fin ? ` – ${formatHora(a.hora_fin)}` : ""}`;
+}
+
+function Miniatura({ a }: { a: Actividad }) {
+  if (a.adjunto_url && a.adjunto_tipo === "imagen") {
+    return (
+      <Image
+        source={{ uri: a.adjunto_url }}
+        style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: colors.surfaceContainerHigh }}
+      />
+    );
+  }
+  return (
+    <View className="h-12 w-12 items-center justify-center rounded-xl bg-gold-container">
+      <Ionicons name="repeat" size={22} color={colors.primary} />
+    </View>
+  );
+}
+
 export default function AdminActividades() {
   const router = useRouter();
-  const { data: actividades = [] } = useActividadesAdmin();
+  const consulta = useActividadesAdmin();
   const del = useDeleteActividad();
+  const [errorDe, setErrorDe] = useState<string | null>(null);
 
-  const eliminar = (id: string) => {
-    Alert.alert("Eliminar", "¿Eliminar esta actividad? Esta acción no se puede deshacer.", [
+  const { activas, inactivas } = useMemo(() => {
+    const lista = consulta.data ?? [];
+    return { activas: lista.filter((a) => a.activa), inactivas: lista.filter((a) => !a.activa) };
+  }, [consulta.data]);
+
+  const eliminar = (a: Actividad) => {
+    Alert.alert("Eliminar actividad", `¿Eliminar «${a.titulo}»? Esta acción no se puede deshacer.`, [
       { text: "Cancelar", style: "cancel" },
       {
         text: "Eliminar",
         style: "destructive",
-        onPress: () =>
-          del.mutate(id, {
+        onPress: () => {
+          setErrorDe(null);
+          del.mutate(a.id, {
             onSuccess: () => confirmarGuardado("Actividad eliminada"),
-            onError: (e: any) => Alert.alert("Error", e.message ?? "No se pudo eliminar la actividad."),
-          }),
+            onError: () => setErrorDe(a.id),
+          });
+        },
       },
     ]);
   };
 
-  return (
-    <KeyboardScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-      <Button title="+ Nueva actividad" onPress={() => router.push("/actividad-semanal/editar")} />
-
-      <Label className="mb-2 mt-4">Actividades ({actividades.length})</Label>
-      <View className="gap-2.5">
-        {actividades.map((a) => (
-          <Animated.View key={a.id} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(180)}>
-            <Card>
-              <View className="mb-2 flex-row items-center justify-between gap-2">
-                <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} className="flex-1" />
-                {!a.activa && <Chip tone="neutral">inactiva</Chip>}
-              </View>
-              <View className="flex-row gap-3">
-                {a.adjunto_url && a.adjunto_tipo === "imagen" ? (
-                  <Image source={{ uri: a.adjunto_url }} style={{ width: 56, height: 56, borderRadius: 8 }} />
-                ) : a.adjunto_url ? (
-                  <View className="h-14 w-14 items-center justify-center rounded-lg bg-surface-mid">
-                    <Ionicons name="document-text-outline" size={22} color={colors.primaryContainer} />
-                  </View>
-                ) : null}
-                <View className="flex-1">
-                  <Title numberOfLines={2} className="text-base">{a.titulo}</Title>
-                  <Muted className="mt-1">
-                    {formatDiasSemana(a.dias_semana)} · {formatHora(a.hora_inicio)}
-                  </Muted>
-                </View>
-              </View>
-              {a.descripcion ? (
-                <Body className="mt-2" numberOfLines={2}>
-                  {aTextoPlano(a.descripcion)}
-                </Body>
-              ) : null}
-              <View className="mt-3 flex-row gap-2">
-                <Button
-                  title="Editar"
-                  variant="outline"
-                  size="sm"
+  const grupo = (titulo: string, actividades: Actividad[], apagadas?: boolean) =>
+    actividades.length === 0 ? null : (
+      <Animated.View layout={reacomodo} className="mb-6">
+        <Label className="mb-2 px-1">{titulo} · {actividades.length}</Label>
+        <BloqueLista>
+          {actividades.map((a, i) => {
+            const borrando = del.isPending && del.variables === a.id;
+            return (
+              <Animated.View key={a.id} exiting={salida} layout={reacomodo}>
+                <FilaLista
+                  primero={i === 0}
+                  atenuada={borrando || apagadas}
+                  inicio={<Miniatura a={a} />}
+                  titulo={a.titulo}
+                  detalle={horario(a)}
+                  pie={
+                    <>
+                      <EtiquetaMinisterio ministerio={a.ministerio} audiencia={a.audiencia} className="mt-1" />
+                      {errorDe === a.id ? (
+                        <Muted className="mt-1 text-danger" accessibilityLiveRegion="polite">
+                          No se pudo eliminar. Probá de nuevo.
+                        </Muted>
+                      ) : null}
+                    </>
+                  }
                   onPress={() => router.push({ pathname: "/actividad-semanal/editar", params: { id: a.id } })}
+                  accessibilityLabel={`${a.titulo}. ${horario(a)}${apagadas ? ". Inactiva" : ""}`}
+                  accessibilityHint="Abre el formulario para editarla"
+                  fin={
+                    <AccionFila
+                      icono="trash-outline"
+                      etiqueta={`Eliminar ${a.titulo}`}
+                      peligro
+                      disabled={del.isPending}
+                      onPress={() => eliminar(a)}
+                    />
+                  }
                 />
-                <Button title="Eliminar" disabled={del.isPending} loading={del.isPending && del.variables === a.id} variant="danger" size="sm" onPress={() => eliminar(a.id)} />
-              </View>
-            </Card>
-          </Animated.View>
-        ))}
-      </View>
-    </KeyboardScrollView>
+              </Animated.View>
+            );
+          })}
+        </BloqueLista>
+      </Animated.View>
+    );
+
+  let contenido;
+  if (consulta.isPending) {
+    contenido = <FilasCargando />;
+  } else if (consulta.isError && !consulta.data) {
+    contenido = <ErrorCarga reintentar={() => void consulta.refetch()} />;
+  } else if (activas.length + inactivas.length === 0) {
+    contenido = (
+      <EstadoVacio
+        icono="repeat-outline"
+        titulo="Todavía no hay actividades"
+        detalle="Creá una con el botón +. Se repite cada semana en el día y horario que elijas."
+      />
+    );
+  } else {
+    contenido = (
+      <>
+        {grupo("Activas", activas)}
+        {grupo("Inactivas", inactivas, true)}
+      </>
+    );
+  }
+
+  return (
+    <Screen>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={consulta.isRefetching} onRefresh={() => void consulta.refetch()} />
+        }
+      >
+        {contenido}
+      </ScrollView>
+      <BotonFlotante etiqueta="Nueva actividad" onPress={() => router.push("/actividad-semanal/editar")} />
+    </Screen>
   );
 }
