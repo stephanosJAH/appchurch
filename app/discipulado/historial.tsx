@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Dato } from "../../components/Dato";
+import { DescargarHistorial } from "../../components/DescargarHistorial";
 import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
 import { FechaBloque } from "../../components/FechaBloque";
 import { Pulsable } from "../../components/Movimiento";
@@ -166,6 +167,10 @@ export default function HistorialDiscipulado() {
                 titulo="Ofrenda"
                 detalle={`en ${anio}`}
               />
+            </View>
+
+            <View className="mt-4 gap-2">
+              <DescargarHistorial id={String(id)} />
             </View>
 
             <View className="mb-2 mt-7 px-1">
