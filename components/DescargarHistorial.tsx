@@ -1,7 +1,7 @@
+import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import { useNavigation } from "expo-router";
-import { shareAsync } from "expo-sharing";
 import { useRef, useState } from "react";
 import { Platform } from "react-native";
 import { formatHora } from "../lib/date";
@@ -28,6 +28,11 @@ async function nombresHistoricos(reuniones: ReunionConAsistencia[]) {
   }
   return nombres;
 }
+
+// expo-sharing es nativo y no viene en los builds 1.4.0: importarlo arriba
+// haría crashear un update OTA al arrancar. Se carga recién al compartir, y
+// en iOS el botón se oculta si el build no trae el módulo.
+const puedeCompartir = Platform.OS !== "ios" || requireOptionalNativeModule("ExpoSharing") != null;
 
 async function leerPlantilla() {
   const asset = Asset.fromModule(require("../assets/ficha-discipulado.pdf"));
@@ -56,6 +61,7 @@ async function guardar(bytes: Uint8Array, nombre: string) {
     const archivo = new File(Paths.cache, nombre);
     await archivo.write(bytes);
     try {
+      const { shareAsync } = await import("expo-sharing");
       await shareAsync(archivo.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" });
     } finally {
       if (archivo.exists) await archivo.delete();
@@ -104,6 +110,8 @@ export function DescargarHistorial({ id }: { id: string }) {
       setCargando(false);
     }
   }
+
+  if (!puedeCompartir) return null;
 
   return (
     <>
