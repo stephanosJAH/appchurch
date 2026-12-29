@@ -122,7 +122,7 @@ export default function ZonaDetalle() {
         {zona.activa && (
           <View className="mb-6">
             <Button
-              title="Tomar lista"
+              title="Registrar clase"
               icon="checkbox-outline"
               onPress={() => router.push({ pathname: "/ministerio/lista", params: { ministerioId, zonaId } })}
             />

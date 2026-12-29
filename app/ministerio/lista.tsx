@@ -1,12 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { confirmarGuardado } from "../../components/Confirmacion";
 import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
 import { BloqueLista, FilaLista, FilasCargando } from "../../components/FilaLista";
+import { RichTextEditor } from "../../components/RichTextEditor";
 import { Body, Button, Card, Field, KeyboardScrollView, Label, LinkAction, Muted, Screen, Title } from "../../components/ui";
 import { formatFechaLarga } from "../../lib/date";
+import { estaVacio } from "../../lib/richText";
 import { useMinisterio, useSoyLiderDe } from "../../lib/queries/ministerios";
 import {
   aMonto,
@@ -18,12 +20,14 @@ import {
   useNominaZona,
   usePermisoZonas,
   usePersonasZonas,
-  useRegistrarLista,
+  useRegistrarClase,
   useZonas,
 } from "../../lib/queries/zonas";
 import { colors } from "../../lib/theme";
 
-// Tomar lista en una zona para la reunión del domingo (0055). Primero los
+// Registro de clase de una zona: lista, quién la dio, ofrenda y notas de cómo
+// fue (0062). Las notas son de la zona; el tema y las notas para todas están en
+// la reunión. Cuelga de la reunión del domingo (0055). Primero los
 // maestros se reúnen y un líder registra esa reunión (tema + asistentes); la
 // lista de cada zona cuelga de ella, con la ofrenda de la zona, que se suma a
 // la de la reunión. Las clases son simultáneas: cada guardado toca solo su
@@ -35,7 +39,7 @@ import { colors } from "../../lib/theme";
 // Sin `reunionId` abre solo la de hoy, nunca la anterior (UPA-33): las fechas
 // pasadas se corrigen entrando desde el Historial, y solo un líder.
 //
-// Lo que se ve al guardar es lo que queda (RPC `registrar_lista_zona`).
+// Lo que se ve al guardar es lo que queda (RPC `registrar_clase_zona`).
 
 export default function TomarLista() {
   const { ministerioId: mid, zonaId: zid, reunionId: rid } = useLocalSearchParams<{
@@ -58,7 +62,7 @@ export default function TomarLista() {
   const { isPending: cargandoClases } = qClases;
   const hoy = useHoyJunior();
   const clases = (qClases.data ?? []).filter((c) => permiso.esLider || c.fecha === hoy);
-  const registrar = useRegistrarLista(ministerioId);
+  const registrar = useRegistrarClase(ministerioId);
 
   const activas = zonas.filter((z) => z.activa && (permiso.gestiona(z.id) || permiso.cobertura(z.id)));
   const [zonaId, setZonaId] = useState<string>(zid ? String(zid) : "");
@@ -67,7 +71,10 @@ export default function TomarLista() {
   const [maestros, setMaestros] = useState<Set<string>>(new Set());
   const [verTodos, setVerTodos] = useState(false);
   const [ofrenda, setOfrenda] = useState("");
+  const [notas, setNotas] = useState("");
   const [cargadoPara, setCargadoPara] = useState("");
+  // Si se tocó algo: salir o cambiar de zona sin guardar pide confirmación.
+  const [tocado, setTocado] = useState(false);
 
   // Sin zona elegida: la primera propia, o la primera activa.
   useEffect(() => {
@@ -102,11 +109,14 @@ export default function TomarLista() {
       setPresentes(new Set(lista.asistencias.filter((a) => a.presente).map((a) => a.miembro_id)));
       setMaestros(new Set(lista.maestros.map((m) => m.miembro_id)));
       setOfrenda(lista.ofrenda != null ? String(Number(lista.ofrenda)).replace(".", ",") : "");
+      setNotas(lista.notas ?? "");
     } else {
       setPresentes(new Set());
       setMaestros(new Set(maestrosDe(zona, cicloDe(fecha))));
       setOfrenda("");
+      setNotas("");
     }
+    setTocado(false);
     setVerTodos(false);
     setCargadoPara(clave);
   }, [clave, zona, clase, lista, cargandoClases, cargadoPara, fecha]);
@@ -131,6 +141,26 @@ export default function TomarLista() {
     if (nuevo.has(id)) nuevo.delete(id);
     else nuevo.add(id);
     setter(nuevo);
+    setTocado(true);
+  };
+
+  const confirmarDescarte = (descartar: () => void) =>
+    Alert.alert("¿Descartar los cambios?", "Se pierde lo que cargaste en esta clase.", [
+      { text: "Seguir editando", style: "cancel" },
+      {
+        text: "Descartar",
+        style: "destructive",
+        onPress: () => {
+          setTocado(false);
+          descartar();
+        },
+      },
+    ]);
+  const dejarSalir = usePreventRemove(tocado, ({ repeat }) => confirmarDescarte(repeat));
+  const cambiarZona = (id: string) => {
+    if (id === zonaId || registrar.isPending) return;
+    if (tocado) confirmarDescarte(() => setZonaId(id));
+    else setZonaId(id);
   };
 
   const monto = aMonto(ofrenda);
@@ -147,11 +177,14 @@ export default function TomarLista() {
         asistencias: propios.map((a) => ({ miembro_id: a.id, presente: presentes.has(a.id) })),
         maestros: [...maestros],
         ofrenda: monto,
+        notas: estaVacio(notas) ? null : notas.trim(),
       });
-      confirmarGuardado(lista ? "Lista corregida" : "Lista guardada");
+      setTocado(false);
+      dejarSalir();
+      confirmarGuardado(lista ? "Clase corregida" : "Clase guardada");
       router.back();
     } catch (e: any) {
-      Alert.alert("Error", e.message ?? "No se pudo guardar la lista.");
+      Alert.alert("Error", e.message ?? "No se pudo guardar la clase.");
     }
   };
 
@@ -166,7 +199,7 @@ export default function TomarLista() {
   if (!habilitado || (!cargandoZonas && activas.length === 0)) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: "Tomar lista" }} />
+        <Stack.Screen options={{ title: "Registro de clase" }} />
         <View className="p-4 pt-5">
           {permiso.isLoading || !ministerio || (habilitado && cargandoZonas) ? (
             <FilasCargando filas={4} avatar={false} />
@@ -191,7 +224,7 @@ export default function TomarLista() {
   if (!reunionId) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: "Tomar lista" }} />
+        <Stack.Screen options={{ title: "Registro de clase" }} />
         <View className="p-4 pt-5">
           <EstadoVacio
             icono="people-outline"
@@ -235,7 +268,7 @@ export default function TomarLista() {
   }
   return (
     <KeyboardScrollView contentContainerStyle={{ paddingTop: 20 }}>
-      <Stack.Screen options={{ title: "Tomar lista" }} />
+      <Stack.Screen options={{ title: "Registro de clase" }} />
 
       <Label className="mb-1.5">Zona</Label>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4" contentContainerStyle={{ gap: 8 }}>
@@ -245,7 +278,7 @@ export default function TomarLista() {
             title={permiso.propias.has(z.id) ? `${z.nombre} ★` : z.nombre}
             variant={z.id === zonaId ? "primary" : "outline"}
             size="sm"
-            onPress={() => setZonaId(z.id)}
+            onPress={() => cambiarZona(z.id)}
             accessibilityRole="radio"
             accessibilityState={{ selected: z.id === zonaId }}
           />
@@ -266,7 +299,7 @@ export default function TomarLista() {
         </Card>
       ) : null}
       {lista ? (
-        <Muted className="mb-4 px-1">Esta lista ya se tomó: estás corrigiéndola.</Muted>
+        <Muted className="mb-4 px-1">Esta clase ya se registró: estás corrigiéndola.</Muted>
       ) : null}
 
       {fecha && fecha !== hoy ? (
@@ -294,9 +327,10 @@ export default function TomarLista() {
             {propios.length > 0 && (
               <LinkAction
                 title={cantPresentes === propios.length ? "Ninguno" : "Todos"}
-                onPress={() =>
-                  setPresentes(cantPresentes === propios.length ? new Set() : new Set(propios.map((a) => a.id)))
-                }
+                onPress={() => {
+                  setPresentes(cantPresentes === propios.length ? new Set() : new Set(propios.map((a) => a.id)));
+                  setTocado(true);
+                }}
               />
             )}
           </View>
@@ -387,7 +421,10 @@ export default function TomarLista() {
           <Field
             label="Monto"
             value={ofrenda}
-            onChangeText={setOfrenda}
+            onChangeText={(t) => {
+              setOfrenda(t);
+              setTocado(true);
+            }}
             placeholder="Vacío si no se juntó"
             keyboardType="decimal-pad"
             error={montoInvalido ? "Usá un monto como 1500,50" : undefined}
@@ -395,7 +432,20 @@ export default function TomarLista() {
           <Muted className="-mt-1 px-1">Lo que juntó esta zona. Cada zona carga la suya.</Muted>
 
           <View className="mt-6">
-            <Button title="Guardar lista" onPress={onGuardar} loading={registrar.isPending} disabled={!listo} />
+            <RichTextEditor
+              label="Notas de la clase"
+              valor={notas}
+              onChange={(t) => {
+                setNotas(t);
+                setTocado(true);
+              }}
+              placeholder="Cómo fue la clase, qué quedó pendiente (opcional)"
+            />
+            <Muted className="-mt-2 px-1">Las ven los maestros de esta zona, quien la cubra hoy y los líderes.</Muted>
+          </View>
+
+          <View className="mt-6">
+            <Button title="Guardar clase" onPress={onGuardar} loading={registrar.isPending} disabled={!listo} />
           </View>
         </>
       )}

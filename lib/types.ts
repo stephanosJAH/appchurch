@@ -307,6 +307,7 @@ export type ClaseMinisterio = {
     zona_id: string;
     tomada_en: string;
     ofrenda: number | null; // de esa zona ese domingo; null = no se cargó
+    notas: string | null; // cómo fue la clase de esa zona (0062), con marcas
     asistencias: { miembro_id: string; presente: boolean }[];
     maestros: { miembro_id: string }[];
   }[];

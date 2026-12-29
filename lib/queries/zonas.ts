@@ -235,7 +235,7 @@ export function useClases(ministerioId?: string, enabled = true) {
       const { data: zonas, error: e2 } = await supabase
         .from("clase_zonas")
         .select(
-          "reunion_id, zona_id, tomada_en, ofrenda, " +
+          "reunion_id, zona_id, tomada_en, ofrenda, notas, " +
             "asistencias:asistencias_clase(miembro_id, presente), " +
             "maestros:clase_zona_maestros(miembro_id)"
         )
@@ -499,9 +499,10 @@ export function useQuitarAlumno(ministerioId: string) {
   });
 }
 
-// Tomar o corregir la lista de una zona para la reunión del domingo (RPC
-// `registrar_lista_zona`). `asistencias` es el estado final de la zona.
-export function useRegistrarLista(ministerioId: string) {
+// Registrar o corregir la clase de una zona para la reunión del domingo: lista,
+// quién la dio, ofrenda y notas (RPC `registrar_clase_zona`, 0062).
+// `asistencias` es el estado final de la zona.
+export function useRegistrarClase(ministerioId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
@@ -510,13 +511,15 @@ export function useRegistrarLista(ministerioId: string) {
       asistencias: { miembro_id: string; presente: boolean }[];
       maestros: string[];
       ofrenda: number | null;
+      notas: string | null;
     }): Promise<string> => {
-      const { data, error } = await supabase.rpc("registrar_lista_zona", {
+      const { data, error } = await supabase.rpc("registrar_clase_zona", {
         p_zona: input.zonaId,
         p_reunion: input.reunionId,
         p_asistencias: input.asistencias,
         p_maestros: input.maestros,
         p_ofrenda: input.ofrenda,
+        p_notas: input.notas,
       });
       if (error) throw error;
       return data as string;

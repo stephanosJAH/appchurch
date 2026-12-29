@@ -118,7 +118,7 @@ export default function MiClase() {
                 primero
                 atenuada={!puedeTomar}
                 inicio={<Ionicons name="checkbox-outline" size={20} color={colors.primary} />}
-                titulo="Asistencia y ofrenda"
+                titulo="Registro de clase"
                 detalle={
                   !clase
                     ? "Se habilita con la reunión de hoy"
@@ -126,7 +126,7 @@ export default function MiClase() {
                       ? `${presentes} de ${lista.asistencias.length} presentes · ${
                           lista.ofrenda != null ? `ofrenda ${formatMoneda(lista.ofrenda)}` : "sin ofrenda cargada"
                         }`
-                      : "Falta tomar lista"
+                      : "Asistencia, ofrenda y notas"
                 }
                 onPress={
                   puedeTomar
@@ -137,7 +137,7 @@ export default function MiClase() {
                         })
                     : undefined
                 }
-                accessibilityHint={puedeTomar ? "Abre la lista de hoy" : undefined}
+                accessibilityHint={puedeTomar ? "Abre el registro de la clase de hoy" : undefined}
               />
               {propia && (
                 <FilaLista

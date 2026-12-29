@@ -85,7 +85,7 @@ export default function ZonasMinisterio() {
               </Muted>
             </View>
             <Button
-              title="Tomar lista"
+              title="Registrar clase"
               variant="goldContainer"
               size="sm"
               onPress={() =>

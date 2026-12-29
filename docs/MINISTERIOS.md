@@ -467,6 +467,15 @@ traslado cuenta la zona nueva, salvo que la anterior ya le haya tomado lista.
 Si alguien ya figura en otra zona en esa reunión, la app lo avisa y
 `registrar_lista_zona` rechaza el guardado completo: nunca descarta en silencio.
 
+**Registro de clase** (`0062`): `lista.tsx` guarda la asistencia, quién dio la
+clase, la ofrenda y las **notas de esa zona** (`clase_zonas.notas`) con
+`registrar_clase_zona`, que envuelve a `registrar_lista_zona` en la misma
+transacción. Son distintas de las notas de la reunión, que valen para todas las
+zonas y escribe un líder. Las leen los mismos que la lista (`lee_lista_zona`):
+líderes de Junior, titulares de la zona y el reemplazo de ese día. Un maestro
+consulta las anteriores desde Historial. Los datos de salud o de la familia van
+en la ficha del alumno, que el reemplazo no ve.
+
 **Ficha del alumno** (`0057`, UPA-36): `alumno.tsx` muestra edad, cumpleaños,
 antigüedad, última asistencia, asistencia del ciclo, historial de zonas y
 premios (`ficha_alumno_zona`).

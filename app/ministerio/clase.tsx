@@ -34,6 +34,11 @@ export default function ClaseDetalle() {
   const zonasDeLaClase = zonas.filter((z) =>
     (permiso.gestiona(z.id) || permiso.cobertura(z.id) === reunionId) &&
     (z.activa || clase?.zonas.some((cz) => cz.zona_id === z.id)));
+  // Un maestro no reabre una clase anterior: sus notas se leen acá.
+  const conNotas = zonasDeLaClase.flatMap((zona) => {
+    const notas = clase?.zonas.find((cz) => cz.zona_id === zona.id)?.notas;
+    return notas && !estaVacio(notas) ? [{ zona, notas }] : [];
+  });
   const activo = ministerio?.activo !== false;
 
   if (habilitado && (errorZonas || errorPersonas)) {
@@ -104,7 +109,7 @@ export default function ClaseDetalle() {
       ) : null}
 
       <View className="mb-2 mt-6 px-1">
-        <Label>Listas y ofrendas por zona</Label>
+        <Label>Registro por zona</Label>
       </View>
       <BloqueLista>
         {zonasDeLaClase.map((z, i) => {
@@ -122,7 +127,7 @@ export default function ClaseDetalle() {
                   ? `${presentes} de ${lista.asistencias.length} presentes · ${
                       lista.ofrenda != null ? `ofrenda ${formatMoneda(lista.ofrenda)}` : "sin ofrenda cargada"
                     }`
-                  : "Falta tomar lista"
+                  : "Falta registrar la clase"
               }
               pie={
                 dieron.length ? (
@@ -134,11 +139,24 @@ export default function ClaseDetalle() {
                   ? () => router.push({ pathname: "/ministerio/lista", params: { ministerioId, zonaId: z.id, reunionId } })
                   : undefined
               }
-              accessibilityHint={editable ? (lista ? "Abre la lista para corregirla" : "Abre la lista para tomarla") : undefined}
+              accessibilityHint={editable ? (lista ? "Abre la clase para corregirla" : "Abre la clase para registrarla") : undefined}
             />
           );
         })}
       </BloqueLista>
+      {conNotas.length > 0 && (
+        <View className="mb-2 mt-6 px-1">
+          <Label>Notas de las clases</Label>
+        </View>
+      )}
+      {conNotas.map(({ zona, notas }) => (
+        <Card key={zona.id} className="mb-2">
+          <Muted>{zona.nombre}</Muted>
+          <View className="mt-1">
+            <RichTextView descripcion={notas} />
+          </View>
+        </Card>
+      ))}
       {permiso.esLider && activo && clase.fecha === hoyJunior() && (
         <ReemplazosClase ministerioId={ministerioId} clase={clase}
           zonas={zonas.filter((z) => z.activa)} personas={personas} />
