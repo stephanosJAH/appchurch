@@ -17,7 +17,8 @@ import { colors } from "../../lib/theme";
 //
 // Solo se ofrecen integrantes ACTIVOS del ministerio: la base rechaza a
 // cualquier otro (FK compuesta contra el roster). La estrella marca a los
-// responsables —en junior, los maestros de la zona—; hoy es informativa.
+// responsables; hoy es informativa. Las zonas de junior NO son grupos: tienen
+// tablas propias (0052).
 
 type Seleccion = Record<string, { responsable: boolean }>;
 
@@ -166,7 +167,7 @@ export default function EditarGrupo() {
         label="Nombre"
         value={nombre}
         onChangeText={setNombre}
-        placeholder="Ej.: Sonido, Voces, Zona 3 a 5 años"
+        placeholder="Ej.: Sonido, Voces, Recepción"
         autoCapitalize="sentences"
         error={validar && !nombre.trim() ? "Ingresá un nombre para el grupo." : undefined}
       />

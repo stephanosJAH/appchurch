@@ -310,6 +310,13 @@ export default function ReunionDetalle() {
                   <Ionicons name="videocam-outline" size={14} color={colors.outline} />
                   <Muted>Virtual {formatMoneda(Number(reunion.ofrenda_virtual ?? 0))}</Muted>
                 </View>
+                {/* Junior (0055): la ofrenda de cada zona se suma a la reunión. */}
+                {"ofrenda_zonas" in reunion && Number(reunion.ofrenda_zonas ?? 0) > 0 ? (
+                  <View className="flex-row items-center gap-1.5">
+                    <Ionicons name="school-outline" size={14} color={colors.outline} />
+                    <Muted>Zonas {formatMoneda(Number(reunion.ofrenda_zonas))}</Muted>
+                  </View>
+                ) : null}
               </View>
             ) : null}
 

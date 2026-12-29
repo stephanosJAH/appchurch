@@ -42,7 +42,7 @@ export function useParticipaciones(discipuladoId: string) {
     queryFn: async (): Promise<Participacion[]> => {
       const { data, error } = await supabase
         .from("participaciones")
-        .select("*, miembro:miembros(*)")
+        .select("*, miembro:miembros!inner(*)")
         .eq("discipulado_id", discipuladoId)
         .eq("activo", true);
       if (error) throw error;

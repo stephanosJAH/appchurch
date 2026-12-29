@@ -168,6 +168,8 @@ export type MinisterioInput = {
   hora_inicio: string | null;
   // Solo lo manda el admin; un líder que lo cambie rebota en el trigger (0046).
   publica_predicas?: boolean;
+  // Ídem: solo el admin (trigger de 0052).
+  tiene_zonas?: boolean;
 };
 
 // Alta y edición. El admin puede lo que quiera; el líder solo edita nombre,
@@ -563,6 +565,9 @@ export function useRegistrarReunionMinisterio() {
         queryKey: ministeriosKeys.reunionesDeParticipante(input.ministerio_id),
         refetchType: "all",
       });
+      // Con zonas, la reunión es la clase de ese domingo (lib/queries/zonas.ts).
+      qc.invalidateQueries({ queryKey: ["ministerios", input.ministerio_id, "clases"], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["ministerios", input.ministerio_id, "nomina"], refetchType: "all" });
     },
   });
 }

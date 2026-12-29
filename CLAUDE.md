@@ -127,9 +127,26 @@ This depends on **email confirmation being OFF** in the Supabase Auth dashboard
   (`ministerio_miembros`) and its **own, deliberately separate accounting book**
   (`reuniones_ministerio` + `asistencias_ministerio`, via
   `registrar_reunion_ministerio`). Leaders also manage **grupos de trabajo**
-  (`0050`: sub-teams of the roster with `responsable` flags — the base for the
-  junior *zonas* of UPA-7, so keep them general) and a basic **inventario**;
-  both leader/admin-only, same RLS as the roster. An **optional, informative** meeting day/time
+  (`0050`: sub-teams of the roster with informative `responsable` flags) and a
+  basic **inventario**; both leader/admin-only, same RLS as the roster. A
+  ministry flagged `tiene_zonas` (admin-only, `0052`, junior) is also split into
+  **zonas** — Only assigned ministry leaders have full access to Junior, including
+  pending students (0059). Admin status alone is insufficient. Exclude children
+  under 13 and undated Junior records from general rosters and searches.
+  These are age-based Sunday classes in their **own tables**, not grupos: the
+  students are padrón records, *not* roster members, one zona each. A zona's
+  **maestros** (roster members, chosen **per year** in February — `0053`, the
+  cycle runs Feb–Jan via `ciclo_de()`; only the current cycle grants anything) manage its students and year-end awards;
+  attendance and offerings are limited to today's own classes or a leader-authorized
+  substitute assignment for that meeting and zone (0056, Buenos Aires time), via
+  `registrar_lista_zona`. **The Sunday is a regular `reuniones_ministerio`
+  row** (`0055`; the teachers' meeting before class, registered by a leader): its
+  `tema`/`notas` are what every zona teaches, and zona lists hang off its
+  `reunion_id` — no list without that meeting. Each zona's own offering
+  (`clase_zonas.ofrenda`) is **added to the meeting's**: a trigger keeps
+  `ofrenda_zonas` and `ofrenda_total = presencial + virtual + zonas`, so every
+  reader of `ofrenda_total` already includes it. Permission helpers: `puede_ver_zonas`,
+  `puede_gestionar_zona`; UI gate `usePermisoZonas`. An **optional, informative** meeting day/time
   (`dia_semana`/`hora_inicio`, `0038`) — it only seeds the default expiry of the
   ministry's announcements; it generates no calendar occurrences. A ministry
   activity people should see on the calendar is an `actividad` with that

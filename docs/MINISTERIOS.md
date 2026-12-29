@@ -249,7 +249,7 @@ lo creó y otra para los demás.
 | `registrar_reunion_ministerio(...)` | Alta y edición transaccional (reunión + asistencias + ofrenda). `p_reunion_id` null = alta con upsert por `(ministerio_id, fecha)`; con uuid = edición, validando contra el ministerio **guardado en la reunión**. | `registrar_reunion` (`0003`+`0023`) |
 | `mis_ministerios()` | Los ministerios donde participo o lidero, con flag `soy_lider`. Un participante no puede leer `ministerio_miembros`, así que "cuáles son los míos" no se resuelve desde el cliente. | `mi_grupo()` (`0019`) |
 | `reuniones_de_mi_ministerio(id)` | Historial visto por un participante: fecha, tema y presentes. Exige participación activa. | `reuniones_de_mi_grupo()` (`0019`) |
-| `integrantes_de_mi_ministerio(id)` | Roster para el líder: `miembro_id`, nombre, apellido y teléfono **según `mostrar_contacto`**. **Incluye menores** (los necesita para pasar lista). Sin email ni notas. | el corte de `directorio` (`0014`+`0020`) |
+| `integrantes_de_mi_ministerio(id)` | Roster para el líder: `miembro_id`, nombre, apellido y teléfono **según `mostrar_contacto`**. Incluye adolescentes desde los 13 años (0059). Sin email ni notas. | el corte de `directorio` (`0014`+`0020`) |
 | `candidatos_para_ministerio(id, texto)` | Buscar en el padrón a quién sumar, sin abrir la RLS de `miembros`. Similitud `pg_trgm`, teléfono enmascarado, excluye a los que ya están en el roster. | `candidatos_para_perfil` (`0018`) |
 | `agregar_integrante_ministerio(...)` | Crear una ficha nueva del padrón **y** sumarla al roster, para el que todavía no existe. | `agregar_discipulo` (`0003`) |
 
@@ -351,23 +351,19 @@ aparece según lo que la persona realmente administra.
 ## Grupos de trabajo e inventario (`0050`, UPA-5)
 
 **Grupos de trabajo** (`ministerio_grupos` + `ministerio_grupo_integrantes`):
-divisiones internas del roster —«Sonido», «Voces» en Alabanza; las zonas por
-edad de Junior—. Son un concepto **general de los ministerios**, no algo propio
-de junior: las zonas de UPA-7 son grupos con responsables (los maestros), y lo
-que UPA-7 agrega (asistencia por zona, reemplazos, premios) se cuelga de
-`ministerio_grupos.id`.
+divisiones internas del roster —«Sonido», «Voces» en Alabanza—. Concepto
+**general de los ministerios**. Las zonas de junior se pensaron encima de esto,
+pero terminaron en tablas propias (`0052`, ver abajo).
 
-- Integrantes y responsables en una sola tabla, con `responsable boolean`. Hoy
-  ser responsable **no da permisos**: qué puede hacer un maestro es una
-  pregunta abierta de UPA-7.
+- Integrantes y responsables en una sola tabla, con `responsable boolean`. Ser
+  responsable **no da permisos**.
 - Una persona puede estar en varios grupos.
 - Solo entran integrantes del ministerio: FK compuesta contra
   `ministerio_miembros (ministerio_id, miembro_id)`. Quien sale del roster sale
   de sus grupos (trigger `trg_quitar_de_grupos_al_salir`).
 - Se guardan con la lista completa en una transacción
   (`guardar_grupo_ministerio`, **security invoker**: autoriza la RLS).
-- Borrar un grupo es delete real porque no tiene historial. Cuando UPA-7 le
-  cuelgue asistencias, pasa a baja lógica.
+- Borrar un grupo es delete real porque no tiene historial.
 
 **Inventario** (`ministerio_inventario`): nombre, cantidad, estado (`bueno` /
 `a_reparar` / `baja`), ubicación y notas. Sin préstamos ni fotos (decisión de
@@ -377,6 +373,133 @@ producto). Lo roto o donado pasa a `baja` en vez de borrarse.
 integrantes no ven ni grupos ni inventario (coherente con la decisión diferida
 #2). UI: `app/ministerio/grupos.tsx`, `grupo.tsx`, `inventario.tsx` e
 `item.tsx`, con acceso desde la solapa Inicio del detalle.
+
+## Zonas de junior (`0052`, UPA-7)
+
+Un ministerio con `tiene_zonas` (lo marca un admin, trigger como
+`publica_predicas`) se divide en **zonas**: las clases de los chicos por edad,
+todas el domingo a la mañana, a la vez y con el mismo contenido.
+
+**Por qué no son grupos de trabajo** (decisión de producto, 2026-12-28): los
+**alumnos no son integrantes** del ministerio (el roster es la gente que sirve;
+meterlos ahí los sumaba a la grilla de reuniones y a los anuncios), un alumno
+está en **una sola zona**, y el maestro **tiene permisos** sobre su zona.
+
+| Tabla | Qué guarda |
+|---|---|
+| `zonas` | Nombre, rango de edad **informativo** (`edad_desde`/`edad_hasta`), `activa` (baja lógica) |
+| `zona_maestros` | Maestros **por año** (`anio`, `0053`); FK compuesta contra el roster. Quien sale del roster deja de ser maestro del año en curso y los siguientes (trigger) |
+| `zona_alumnos` | Fichas del padrón; `primary key (ministerio_id, miembro_id)` = una zona por ministerio. Baja = delete |
+| `reuniones_ministerio` | **El domingo es la reunión del ministerio** (la de maestros antes de la clase): su `tema` y `notas` son lo que dan todas las zonas. `ofrenda_zonas` (`0055`) suma lo de las zonas |
+| `clase_zonas` | «Se tomó lista en esta zona para esta reunión» (`reunion_id`), con la **ofrenda de esa zona** (null = no se cargó). De ahí cuelgan `asistencias_clase` y `clase_zona_maestros` (quién dio la clase) |
+| `premios_zona` | Mejor alumno y mejor compañero, uno de cada uno por zona y año |
+
+**Maestros por año** (`0053`): los maestros cambian cada año y se eligen en
+febrero. El **ciclo** va de febrero a enero (`ciclo_de(fecha)`, `cicloDe` en la
+app): enero todavía es del año anterior, así nadie queda sin permisos entre el
+fin de año y la elección. Solo el ciclo en curso da permisos; un líder puede
+cargar los del siguiente por adelantado, y repetir los del año anterior con un
+botón. Los premios también se cuentan por ciclo.
+
+**Permisos** (helpers `puede_ver_zonas`, `puede_gestionar_zona`,
+`es_maestro_en_ministerio`, `es_maestro_de_zona`; todos exigen el ministerio
+activo y con zonas):
+
+- **Líderes de Junior**: asignan titulares, autorizan y revocan reemplazos desde
+  Zonas → Historial de domingos → reunión de hoy, trasladan alumnos y corrigen el historial.
+- **Titulares**: gestionan alumnos y premios del ciclo de sus zonas. Pueden leer
+  sus listas anteriores y cargar asistencia y ofrenda de hoy.
+- **Reemplazantes**: integrantes activos con cuenta vinculada. Una fila de
+  `zona_reemplazos` concede acceso a la lista de una zona y reunión de hoy
+  sin habilitar traslados, altas, bajas, premios ni cambios de titulares. No se
+  expone la fecha de nacimiento de los alumnos de la cobertura.
+- **Vigencia** (0056, UPA-30): hasta revocación o medianoche de Buenos Aires.
+  La jornada se define por fecha hasta incorporar el cierre explícito (UPA-35).
+  `accesos_zonas()` distingue titulares de reemplazos por `reunion_id`.
+  `clase_zona_maestros` registra quién dio clase y no concede permisos.
+
+**El domingo** (`0055`, decisión de producto del 2026-12-28): antes de la
+clase los maestros se reúnen, tratan el tema y cómo lo da cada zona, y se toma
+lista. Esa es una **reunión del ministerio** como cualquier otra: la registra
+un líder con `reunion/nueva.tsx` (`registrar_reunion_ministerio`, sin
+cambios), y su tema y notas son el contenido de todas las zonas. **Recién con
+la reunión creada** cada zona toma su lista para ella (`registrar_lista_zona`,
+que exige la reunión del mismo ministerio). El payload es el estado final **de
+esa zona**, así las listas simultáneas no se pisan; mismas mecánicas que
+`0023`, pero **no es espejo** de `registrar_reunion*`. `0052` tenía una tabla
+propia de clases (`clases_ministerio`); se eliminó en `0055`. Los maestros no
+leen `reuniones_ministerio` (RLS de `0032`): el tema y las notas les llegan por
+`reuniones_de_zonas()`, sin la ofrenda.
+
+**Ofrenda** (`0054`, `0055`): cada zona junta la suya y **se suma a la de la reunión** (`0054` la dejaba como libro aparte; `0055` la suma). Un solo
+monto por zona (sin desglose presencial/virtual), cargado al tomar lista. Un
+trigger mantiene `reuniones_ministerio.ofrenda_zonas` y `ofrenda_total =
+presencial + virtual + zonas` (el check de `0036` se amplió). Presencial y
+virtual quedan como lo que cargó el líder en la reunión. Así junior aparece con
+su total en `ofrendas.tsx`, los resúmenes y el detalle de la reunión, sin tocar
+los lectores. `registrar_reunion` y `registrar_reunion_ministerio` siguen
+siendo espejos: lo que diverge es la tabla, no el RPC.
+
+**Cambio de zona**: a mano. La app marca a quien quedó fuera del rango de su
+zona y un líder de Junior lo pasa. La última baja se conserva hasta la reinscripción para que una baja y alta en otra zona también requieran autorización. La
+asistencia vieja queda en la zona donde se tomó.
+
+**Privacidad y marca Junior** (0059). Solo los líderes asignados a ese
+ministerio pueden ver Alumnos completo. Ser administrador no otorga esa
+asignación. Un titular sigue viendo su zona y un reemplazante su clase de hoy.
+
+- Antes del cumpleaños 13 (hora de Buenos Aires), la ficha queda fuera de
+  Miembros, búsquedas generales y listados de asistencia ajenos a Junior.
+- En Miembros, administración puede marcar Junior durante el alta o en una
+  ficha sin fecha. La marca se guarda en la misma transacción. Un líder
+  elige la zona en Alumnos → Sin zona. La inscripción sustituye a la marca.
+- Sin fecha, también queda protegida una inscripción previa o una baja.
+  Cuando hay fecha rige la edad. Cumplir 13 no cambia la zona.
+- Los menores anteriores sin inscripción ni destino se muestran en Sin zona
+  cuando existe un único ministerio activo con zonas. Con varios, se requiere
+  buscarlos desde la zona de destino para no publicar la lista en todos.
+
+**Nómina de cada lista** (`0061`, UPA-31): la lista se arma con quienes estaban
+inscriptos en la zona **el día de la reunión** (`nomina_zona`, sobre
+`zona_inscripciones`), más quien ya figuraba en ella. Un alta posterior no
+genera ausencias y quien se fue sigue apareciendo en sus clases. El día de un
+traslado cuenta la zona nueva, salvo que la anterior ya le haya tomado lista.
+Si alguien ya figura en otra zona en esa reunión, la app lo avisa y
+`registrar_lista_zona` rechaza el guardado completo: nunca descarta en silencio.
+
+**Ficha del alumno** (`0057`, UPA-36): `alumno.tsx` muestra edad, cumpleaños,
+antigüedad, última asistencia, asistencia del ciclo, historial de zonas y
+premios (`ficha_alumno_zona`).
+
+- **Editar alumno** (0058) cambia nombre, apellido, sexo y fecha de nacimiento
+  en la ficha existente del padrón. Solo líderes de Junior, para
+  alumnos inscriptos en esa zona. Las fichas vinculadas a cuentas requieren
+  un líder de Junior que además sea administrador. Las RPC `datos_alumno_edicion` y `editar_alumno_zona`
+  comprueban la inscripción tanto al abrir como al guardar.
+- `zona_inscripciones` guarda el período en cada zona (ingreso, traslado, baja,
+  reingreso), mantenido por trigger sobre `zona_alumnos` y sin acceso por API. La
+  asistencia cuenta solo clases con lista dentro de esos períodos. Los traslados
+  anteriores a `0057` no quedaron registrados.
+- `alumno_contactos` (responsable, emergencia, autorizado a retirar) y
+  `alumno_cuidados` (alergias y cuidados) son **datos reservados**: solo
+  líderes de Junior y el maestro titular de la zona actual (`puede_ver_ficha_alumno`). Un
+  reemplazo no los ve. Nunca sumarlos a `personas_de_zonas` ni a un listado.
+- Sin fila en `alumno_cuidados` significa «sin cargar»; con los campos en null,
+  que la familia informó que no hay.
+- Tras la baja nadie los lee; se conservan por si el alumno se reinscribe.
+
+UI: `app/ministerio/zonas.tsx` (lista), `zona.tsx` (alumnos, premios),
+`zona-editar.tsx`, `alumnos.tsx`, `alumno.tsx`, `alumno-editar.tsx`, `alumno-contacto.tsx`, `alumno-cuidados.tsx`, `alumno-nuevo.tsx`, `lista.tsx`,
+`clases.tsx`, `clase.tsx`, `premio.tsx`; hooks en `lib/queries/zonas.ts`.
+Entrada desde la solapa Inicio del ministerio: «Zonas» y «Alumnos» para líderes y «Tu
+clase» (`mi-clase.tsx`) para un maestro que no lidera.
+
+**La clase de hoy** (UPA-33): `mi-clase.tsx` muestra la zona propia o cubierta y la
+reunión de la fecha actual (Buenos Aires), con contenido, asistencia y ofrenda;
+alumnos y alta, solo al titular. Sin reunión de hoy, avisa que un líder tiene
+que registrarla. `lista.tsx` sin `reunionId` abre solo la de hoy, también para
+el líder. Las fechas pasadas se abren desde Historial (`clases.tsx`): el maestro
+consulta y el líder corrige.
 
 ## Decisiones diferidas
 

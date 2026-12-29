@@ -15,7 +15,7 @@
 | **`pendiente`** | Cuenta recién registrada, sin aprobar | **Nada** — pantalla "esperá aprobación" |
 | **`miembro`** | Congregante aprobado | Red: eventos, anuncios, cumpleaños, directorio |
 | **`obrero`** | Líder/discipulador (ex `discipulador`) | Lo de `miembro` + gestión **de su gente/grupos** |
-| **`admin`** | Administrador | Todo, incluida la gestión de usuarios y roles |
+| **`admin`** | Administrador | Gestiona usuarios y roles. Junior exige asignación explícita |
 
 > **Principio clave**: el poder de gestión de un grupo NO viene del nombre del rol,
 > sino de la **asignación** (`discipulados.discipulador_id = auth.uid()`). `obrero`
@@ -100,9 +100,10 @@ Leyenda de alcance en las matrices siguientes:
 > RLS de `miembros`.
 > ⁶ **Solo adultos** (`0017`): la vista excluye a los menores de 18 y a
 > cualquier persona sin `fecha_nacimiento` cargada (sin fecha no hay edad, y
-> ante la duda no se publica). Los menores siguen visibles para su
-> discipulador y el admin por la RLS de `miembros`; al directorio general no
-> salen nunca.
+> ante la duda no se publica). Desde 0059, el padrón de gestión excluye a los menores
+> de 13 incluso para administradores. Los de 13 a 17 siguen fuera del directorio público.
+> Sin fecha se excluyen las fichas marcadas Junior y las que tienen inscripción
+> o baja en Junior. El resto conserva la visibilidad previa.
 > ⁸ **El teléfono sale solo con consentimiento** (`0020`): la vista lo
 > publica según `miembros.mostrar_contacto`, que la propia persona controla
 > desde "Mis datos". En `false` la fila sigue apareciendo (nombre y
@@ -195,6 +196,16 @@ y un líder de ministerio **puede ser `miembro`**. Ver [`MINISTERIOS.md`](./MINI
 | Editar nombre, ícono y descripción | ✗ | ✗ | ✓ | ✓ |
 | Sumar / quitar integrantes | ✗ | ✗ | ✓ | ✓ |
 | Ver / gestionar grupos de trabajo e inventario (`0050`) | ✗ | ✗ | ✓ | ✓ |
+| Marcar Junior en Miembros (0059) | ✗ | ✗ | ✗ | ✓ |
+| Ver Alumnos y asignar pendientes (0059) | ✗ | ✗ | ✓ | Solo si lidera Junior |
+| Armar zonas y asignar maestros (`0052`) | ✗ | ✗ | ✓ | Solo por asignación |
+| Registrar la reunión del domingo de junior (tema de las zonas) | ✗ | ✗ | ✓ | ✓ |
+| Sumar o dar de baja alumnos y elegir premios del ciclo | ✗ | Titular de esa zona | ✓ | Solo por asignación |
+| Editar nombre, apellido, sexo y nacimiento en Junior (0058) | ✗ | ✗ | Menores inscriptos sin cuenta | Solo por asignación |
+| Ver y editar la ficha del alumno: contactos, retiro y cuidados (`0057`) | ✗ | Titular de su zona actual (no el reemplazo) | ✓ | Solo por asignación |
+| Autorizar o revocar reemplazos y trasladar alumnos (0056) | ✗ | ✗ | ✓ | Solo por asignación |
+| Tomar lista y cargar la ofrenda de hoy | ✗ | Titular o reemplazo autorizado para esa clase | ✓ | Solo por asignación |
+| Corregir listas, ofrendas o premios históricos | ✗ | ✗ | ✓ | Solo por asignación |
 | Registrar reuniones + ofrenda | ✗ | ✗ | ✓ | ✓ |
 | **Editar una reunión o anuncio de otro líder** | ✗ | ✗ | **✓** | ✓ |
 | Ver el historial de reuniones | ✗ | ✓⁶ | ✓ | ✓ |

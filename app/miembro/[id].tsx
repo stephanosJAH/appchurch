@@ -1,3 +1,4 @@
+import { MarcaJunior, useMarcaJunior } from "../../components/MarcaJunior";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { confirmarGuardado } from "../../components/Confirmacion";
 import { SelectorSimple } from "../../components/SelectorSimple";
@@ -22,11 +23,12 @@ import {
   Title,
 } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
-import { calcularEdad, dateToFecha, fechaLabel, fechaToDate } from "../../lib/date";
+import { calcularEdad, menorDeTrece, dateToFecha, fechaLabel, fechaToDate } from "../../lib/date";
 import { estaVacio } from "../../lib/richText";
 import { colors } from "../../lib/theme";
 import { RolApp, Sexo } from "../../lib/types";
 import {
+  useMarcarJunior,
   useGuardarNotasMiembro,
   useMiembro,
   useMiembroTieneCuenta,
@@ -75,6 +77,8 @@ export default function MiembroDetalle() {
   // roles (app/admin/usuarios.tsx). Al obrero la RLS le devolvería null igual.
   const { data: cuenta } = useCuentaDeMiembro(miembroId, isAdmin);
   const upsert = useUpsertMiembro();
+  const marca = useMarcaJunior();
+  const derivar = useMarcarJunior();
   const guardarNotas = useGuardarNotasMiembro();
   const updateRol = useUpdateRol();
   const desasociar = useDesasociarParticipacion();
@@ -145,6 +149,8 @@ export default function MiembroDetalle() {
   }, [miembro]);
 
   const edad = calcularEdad(nacimiento);
+  const menor = menorDeTrece(nacimiento);
+  const enviarJunior = menor || (!nacimiento && marca.manual);
   // Las notas se guardan por su propia RPC, así que hay que saber si quedaron
   // pendientes: sin esto "Guardar cambios" volvería atrás dejándolas sin guardar.
   const notasCambiadas = notas !== (miembro?.notas ?? "");
@@ -195,7 +201,30 @@ export default function MiembroDetalle() {
 
   const guardar = () => {
     setValidarNombre(true);
-    if (!nombre.trim() || guardando || gruposInvalidos) return;
+    if (!nombre.trim() || guardando || derivar.isPending) return;
+    if (enviarJunior) {
+      if (!isAdmin) {
+        Alert.alert("Ficha de Junior", "Pedile a administración que derive la ficha a Junior.");
+        return;
+      }
+      if (notasCambiadas || cambioGrupo || activo !== miembro?.activo) {
+        Alert.alert("Cambios pendientes", "Guardá por separado los cambios de grupo, notas o estado antes de derivar la ficha.");
+        return;
+      }
+      const destino = marca.destino;
+      if (!destino) return;
+      Alert.alert("Enviar a Junior", "La ficha dejará de aparecer en Miembros. Se conservará su historial.", [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Enviar", onPress: () => derivar.mutate({
+          ministerioId: destino.id, miembroId, nombre, apellido, sexo, telefono, email, nacimiento,
+        }, {
+          onSuccess: () => { confirmarGuardado("Ficha enviada a Junior"); router.back(); },
+          onError: (e) => Alert.alert("No se pudo guardar", e.message),
+        }) },
+      ]);
+      return;
+    }
+    if (gruposInvalidos) return;
     if (!quitar.length) return void guardarCambios();
     const nombres = (ids: string[]) => opciones.filter(op => op.id && ids.includes(op.id))
       .map(op => op.nombre).join(", ");
@@ -378,6 +407,9 @@ export default function MiembroDetalle() {
             />
           )}
 
+          {isAdmin && (menor || (!nacimiento && !miembro.fecha_nacimiento)) && (
+            <MarcaJunior marca={marca} automatico={menor} bloqueado={guardando || derivar.isPending} />
+          )}
           <Field label="Teléfono" value={telefono} onChangeText={setTelefono} keyboardType="phone-pad" placeholder="Opcional" />
           <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="Opcional" />
 
@@ -405,8 +437,9 @@ export default function MiembroDetalle() {
               <Button title="Restaurar asignación actual" size="sm" variant="outline" onPress={() => setSeleccion({})} />
             </View>
           )}
-          <Button title="Guardar cambios" onPress={guardar} loading={guardando || guardarNotas.isPending}
-            disabled={gruposInvalidos || (Object.keys(seleccion).length > 0 && (errorGrupos || cargandoGrupos))} />
+          <Button title={enviarJunior && isAdmin ? "Guardar en Junior" : "Guardar cambios"} onPress={guardar}
+            loading={guardando || guardarNotas.isPending || derivar.isPending}
+            disabled={enviarJunior ? isAdmin && !marca.destino : gruposInvalidos || (Object.keys(seleccion).length > 0 && (errorGrupos || cargandoGrupos))} />
         </Card>
       )}
 

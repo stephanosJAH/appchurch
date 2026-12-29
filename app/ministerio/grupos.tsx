@@ -8,8 +8,8 @@ import { useAuth } from "../../lib/auth";
 import { useGruposMinisterio } from "../../lib/queries/gruposMinisterio";
 import { useIntegrantesMinisterio, useMinisterio, useSoyLiderDe } from "../../lib/queries/ministerios";
 
-// Grupos de trabajo de un ministerio (0050, UPA-5): «Sonido», «Voces», o las
-// zonas de junior. Solo líderes y admin, como el roster. La fila abre la
+// Grupos de trabajo de un ministerio (0050, UPA-5): «Sonido», «Voces». Las
+// zonas de junior van aparte (0052, zonas.tsx). Solo líderes y admin, como el roster. La fila abre la
 // edición; el alta, el botón flotante.
 
 export default function GruposMinisterio() {
@@ -69,7 +69,7 @@ export default function GruposMinisterio() {
           <EstadoVacio
             icono="git-network-outline"
             titulo="Todavía no hay grupos"
-            detalle="Dividí a los integrantes en equipos —sonido, voces, una clase por edad— y marcá quién está a cargo de cada uno."
+            detalle="Dividí a los integrantes en equipos —sonido, voces, recepción— y marcá quién está a cargo de cada uno."
             accion={activo ? { texto: "Crear el primer grupo", ejecutar: () => abrir() } : undefined}
           />
         ) : (

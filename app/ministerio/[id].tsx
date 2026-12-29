@@ -26,6 +26,7 @@ import { AgendaMinisterio } from "../../components/AgendaMinisterio";
 import { AnuncioFila } from "../../components/AnuncioFila";
 import { Dato } from "../../components/Dato";
 import { FilaLista } from "../../components/FilaLista";
+import { useMisZonas } from "../../lib/queries/zonas";
 import { FondoEncabezado } from "../../components/FondoEncabezado";
 import { GrillaAsistencia } from "../../components/GrillaAsistencia";
 import { Paneles } from "../../components/Paneles";
@@ -431,6 +432,9 @@ export default function MinisterioDetalle() {
   // Grupos de trabajo e inventario (0050): solo para quien gestiona, como el roster.
   const { data: grupos, isSuccess: hayGrupos } = useGruposMinisterio(ministerioId, puedeGestionar);
   const { data: inventario, isSuccess: hayInventario } = useInventarioMinisterio(ministerioId, puedeGestionar);
+  // Zonas (0052): las ven los líderes y los maestros, que pueden no liderar.
+  const { data: misZonas = [] } = useMisZonas();
+  const zonasPropias = misZonas.filter((z) => z.ministerio_id === ministerioId);
 
   const anunciosDelMinisterio = useMemo(
     () => anuncios.filter((a) => a.ministerio_id === ministerioId).slice(0, 3),
@@ -716,11 +720,45 @@ export default function MinisterioDetalle() {
                 </View>
               )}
 
-              {/* Organización interna del ministerio (0050): solo sus líderes. */}
-              {puedeGestionar && (
+              {/* Maestro de una zona que no lidera el ministerio: su entrada. */}
+              {!soyLider && ministerio.tiene_zonas && zonasPropias.length > 0 && (
                 <Card className="mt-5 overflow-hidden px-4 py-0" style={TARJETA}>
                   <FilaLista
                     primero
+                    inicio={<Ionicons name="school-outline" size={20} color={colors.primary} />}
+                    titulo={zonasPropias.length === 1 ? `Tu clase: ${zonasPropias[0].zona}` : "Tus clases"}
+                    detalle={zonasPropias.every((z) => z.reunion_id) ? "Reemplazo de hoy · contenido, lista y ofrenda" : "La clase de hoy, asistencia, ofrenda y alumnos"}
+                    onPress={() => router.push({ pathname: "/ministerio/mi-clase", params: { id: ministerioId } })}
+                  />
+                </Card>
+              )}
+
+              {/* Organización interna del ministerio (0050): solo sus líderes. */}
+              {puedeGestionar && (
+                <Card className="mt-5 overflow-hidden px-4 py-0" style={TARJETA}>
+                  {soyLider && ministerio.tiene_zonas && (
+                    <FilaLista
+                      primero
+                      inicio={<Ionicons name="school-outline" size={20} color={colors.primary} />}
+                      titulo="Zonas"
+                      detalle="Clases por edad, maestros, lista y premios"
+                      onPress={() =>
+                        router.push({ pathname: "/ministerio/zonas", params: { id: ministerioId } })
+                      }
+                    />
+                  )}
+                  {soyLider && ministerio.tiene_zonas && (
+                    <FilaLista
+                      inicio={<Ionicons name="people-outline" size={20} color={colors.primary} />}
+                      titulo="Alumnos"
+                      detalle="Buscar y revisar las fichas de todas las zonas"
+                      onPress={() =>
+                        router.push({ pathname: "/ministerio/alumnos", params: { id: ministerioId } })
+                      }
+                    />
+                  )}
+                  <FilaLista
+                    primero={!soyLider || !ministerio.tiene_zonas}
                     inicio={<Ionicons name="git-network-outline" size={20} color={colors.primary} />}
                     titulo="Grupos de trabajo"
                     detalle={

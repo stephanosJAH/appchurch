@@ -175,6 +175,8 @@ export type Ministerio = {
   // Sus líderes cargan y publican prédicas (0046): el equipo de medios. Solo
   // lo cambia un admin.
   publica_predicas: boolean;
+  // Se divide en zonas, clases por edad (0052). Solo lo cambia un admin.
+  tiene_zonas: boolean;
   activo: boolean;
   motivo_baja: string | null;
   fecha_baja: string | null;
@@ -235,6 +237,118 @@ export type GrupoMinisterio = {
   integrantes: { miembro_id: string; responsable: boolean }[];
 };
 
+/* ===================== Zonas (clases por edad, 0052, UPA-7) ===================== */
+// Las clases de junior. Tablas propias, no grupos de trabajo: los alumnos no
+// son integrantes del ministerio y el maestro tiene permisos sobre su zona.
+
+export type Zona = {
+  id: string;
+  ministerio_id: string;
+  nombre: string;
+  edad_desde: number | null; // rango informativo, años cumplidos
+  edad_hasta: number | null;
+  activa: boolean;
+  created_at: string;
+  // Por ciclo (0053): `anio` es el año de junior, de febrero a enero.
+  maestros: { miembro_id: string; anio: number }[];
+  alumnos: { miembro_id: string }[];
+};
+
+// Mis zonas como maestro (RPC `mis_zonas`).
+export type MiZona = {
+  reunion_id: string | null; // null para titulares, una reunión para coberturas
+  zona_id: string;
+  zona: string;
+  ministerio_id: string;
+  ministerio: string;
+};
+
+// Nombres para las pantallas de zonas (RPC `personas_de_zonas`).
+// `fecha_nacimiento` llega solo de los alumnos; `zona_id`, la zona actual del
+// alumno (null si no lo es); `es_integrante`, si sirve en el ministerio.
+export type PersonaZona = {
+  miembro_id: string;
+  nombre: string;
+  apellido: string | null;
+  fecha_nacimiento: string | null;
+  zona_id: string | null;
+  es_integrante: boolean;
+};
+
+// Alumno de una zona en la fecha de una reunión (RPC `nomina_zona`, 0061).
+// `otra_zona`: la zona donde ya figura en esa reunión.
+export type AlumnoNomina = {
+  miembro_id: string;
+  nombre: string;
+  apellido: string | null;
+  otra_zona: string | null;
+};
+
+export type CandidatoZona = {
+  id: string;
+  nombre: string;
+  apellido: string | null;
+  edad: number | null;
+  zona_actual: string | null;
+  similitud: number;
+};
+
+// Un domingo de clases (0055): la reunión del ministerio (la de los maestros,
+// con el tema y las notas que dan todas las zonas) + la lista de cada zona.
+// `ofrenda_total`/`ofrenda_zonas` llegan null para un maestro que no lidera.
+export type ClaseMinisterio = {
+  id: string; // = reuniones_ministerio.id
+  fecha: string;
+  tema: string | null;
+  notas: string | null; // con marcas (lib/richText.ts)
+  ofrenda_total: number | null;
+  ofrenda_zonas: number | null;
+  zonas: {
+    zona_id: string;
+    tomada_en: string;
+    ofrenda: number | null; // de esa zona ese domingo; null = no se cargó
+    asistencias: { miembro_id: string; presente: boolean }[];
+    maestros: { miembro_id: string }[];
+  }[];
+};
+
+export type TipoPremio = "mejor_alumno" | "mejor_companero";
+
+export type PremioZona = {
+  zona_id: string;
+  ministerio_id: string;
+  anio: number;
+  tipo: TipoPremio;
+  miembro_id: string;
+};
+
+// Ficha del alumno (0057, RPC `ficha_alumno_zona`). Presentes y ausentes son
+// del ciclo en curso y solo de clases con lista durante su inscripción.
+export type FichaAlumno = {
+  desde: string | null;
+  ultima_asistencia: string | null;
+  presentes: number;
+  ausentes: number;
+  zonas: { id: string; zona: string; desde: string; hasta: string | null }[];
+  premios: { zona: string; anio: number; tipo: TipoPremio }[];
+};
+
+// Datos reservados del alumno (0057): solo titular de su zona, líderes y admin.
+export type ContactoAlumno = {
+  id: string;
+  ministerio_id: string;
+  miembro_id: string;
+  nombre: string;
+  vinculo: string | null;
+  telefono: string | null;
+  es_responsable: boolean;
+  es_emergencia: boolean;
+  puede_retirar: boolean;
+};
+
+// Sin fila, nadie lo preguntó; con los dos campos en null, informaron que no hay.
+export type CuidadosAlumno = { alergias: string | null; cuidados: string | null };
+
 export type EstadoInventario = "bueno" | "a_reparar" | "baja";
 
 // Ítem del inventario de un ministerio (0050). Mismos permisos que los grupos.
@@ -283,6 +397,9 @@ export type ReunionMinisterio = {
   // Desglose (0036). Las dos null en reuniones cargadas antes: solo hay total.
   ofrenda_presencial: number | null;
   ofrenda_virtual: number | null;
+  // Suma de la ofrenda de las zonas (0055, junior). `ofrenda_total` ya la
+  // incluye; presencial y virtual son solo lo que cargó el líder.
+  ofrenda_zonas?: number;
   notas: string | null;
   registrado_por: string | null;
   created_at: string;

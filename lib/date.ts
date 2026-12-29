@@ -129,7 +129,8 @@ export function formatFechaCorta(iso: string): string {
 }
 
 export function formatFechaLarga(iso: string): string {
-  const d = new Date(iso);
+  // Sin hora, `new Date` la toma como UTC y acá caería el día anterior.
+  const d = new Date(iso + (iso.length === 10 ? "T00:00:00" : ""));
   return d.toLocaleDateString("es-AR", {
     weekday: "long",
     day: "2-digit",
@@ -267,4 +268,18 @@ export function normalizarHora(raw: string): string | null {
   const min = Number(m[2]);
   if (h > 23 || min > 59) return null;
   return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
+// Mismo día civil que hoy_junior(), incluso al cruzar medianoche UTC.
+const fechaJunior = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit",
+});
+export function hoyJunior() {
+  return fechaJunior.format(new Date());
+}
+
+export function menorDeTrece(nacimiento?: string | null, hoy = hoyJunior()): boolean {
+  if (!nacimiento) return false;
+  const anios = Number(hoy.slice(0, 4)) - Number(nacimiento.slice(0, 4));
+  return anios < 13 || (anios === 13 && nacimiento.slice(5) > hoy.slice(5));
 }

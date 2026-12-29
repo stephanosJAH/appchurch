@@ -8,37 +8,43 @@ import { Body, Label, Muted, Title } from "./ui";
 
 type Opcion = { id: string | null; nombre: string; detalle?: string };
 
-export function SelectorSimple({ etiqueta, opciones, valor, alElegir, bloqueado = false }: {
+export function SelectorSimple({ etiqueta, opciones, valor, alElegir, bloqueado = false, renderBoton }: {
   etiqueta: string;
   opciones: Opcion[];
   valor: string | null;
   alElegir: (id: string | null) => void;
   bloqueado?: boolean;
+  renderBoton?: (abrir: () => void) => React.ReactNode;
 }) {
   const [abierto, setAbierto] = useState(false);
   const reducido = useReducedMotion();
   const actual = opciones.find(op => op.id === valor);
+  const abrir = () => { if (!bloqueado) { Keyboard.dismiss(); setAbierto(true); } };
   const cerrar = () => setAbierto(false);
   const texto = actual?.nombre ?? "Elegí otra opción";
 
   return (
-    <View className="mb-4">
-      <Label className="mb-1.5">{etiqueta}</Label>
-      <Pulsable
-        accessibilityRole="combobox"
-        accessibilityLabel={etiqueta}
-        accessibilityValue={{ text: actual?.detalle ? texto + ", " + actual.detalle : texto }}
-        accessibilityState={{ expanded: abierto, disabled: bloqueado }}
-        disabled={bloqueado}
-        onPress={() => { Keyboard.dismiss(); setAbierto(true); }}
-        className="flex-row items-center gap-3 rounded-lg border border-black/10 bg-surface px-4 py-3"
-      >
-        <View className="flex-1">
-          <Body className="text-ink">{texto}</Body>
-          {actual?.detalle && <Muted>{actual.detalle}</Muted>}
+    <>
+      {renderBoton ? renderBoton(abrir) : (
+        <View className="mb-4">
+          <Label className="mb-1.5">{etiqueta}</Label>
+          <Pulsable
+            accessibilityRole="combobox"
+            accessibilityLabel={etiqueta}
+            accessibilityValue={{ text: actual?.detalle ? texto + ", " + actual.detalle : texto }}
+            accessibilityState={{ expanded: abierto, disabled: bloqueado }}
+            disabled={bloqueado}
+            onPress={abrir}
+            className="flex-row items-center gap-3 rounded-lg border border-black/10 bg-surface px-4 py-3"
+          >
+            <View className="flex-1">
+              <Body className="text-ink">{texto}</Body>
+              {actual?.detalle && <Muted>{actual.detalle}</Muted>}
+            </View>
+            <Ionicons name="chevron-down" size={18} color={colors.primary} />
+          </Pulsable>
         </View>
-        <Ionicons name="chevron-down" size={18} color={colors.primary} />
-      </Pulsable>
+      )}
       <Modal visible={abierto} transparent animationType={reducido ? "none" : "fade"} onRequestClose={cerrar}>
         <View className="flex-1 items-center justify-center bg-black/40 px-5">
           <Pressable accessible={false} onPress={cerrar} className="absolute inset-0" />
@@ -80,6 +86,6 @@ export function SelectorSimple({ etiqueta, opciones, valor, alElegir, bloqueado 
           </View>
         </View>
       </Modal>
-    </View>
+    </>
   );
 }

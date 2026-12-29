@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
+import { hoyJunior, menorDeTrece } from "../date";
 import { Miembro } from "../types";
 
 export const miembrosKeys = {
@@ -19,7 +20,7 @@ export function useMiembro(id: string) {
         .eq("id", id)
         .maybeSingle();
       if (error) throw error;
-      return data as Miembro | null;
+      return data && !menorDeTrece(data.fecha_nacimiento) ? data as Miembro : null;
     },
   });
 }
@@ -34,7 +35,10 @@ export function useMiembros() {
         .order("apellido", { nullsFirst: false })
         .order("nombre");
       if (error) throw error;
-      return data as Miembro[];
+      // Segunda barrera para el listado. Los casos sin fecha dependen de la
+      // inscripción o la marca Junior que la RLS comprueba en la base.
+      const hoy = hoyJunior();
+      return (data as Miembro[]).filter((m) => !menorDeTrece(m.fecha_nacimiento, hoy));
     },
   });
 }
@@ -98,6 +102,35 @@ export function useGuardarNotasMiembro() {
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: miembrosKeys.detail(id) });
       qc.invalidateQueries({ queryKey: miembrosKeys.all });
+    },
+  });
+}
+
+export function useMarcarJunior() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      ministerioId: string; miembroId?: string; nombre: string; apellido: string;
+      sexo: Miembro["sexo"]; telefono: string; email?: string; nacimiento?: string;
+    }) => {
+      const { error } = await supabase.rpc("marcar_junior", {
+        p_ministerio: input.ministerioId,
+        p_miembro: input.miembroId ?? null,
+        p_nombre: input.nombre.trim(),
+        p_apellido: input.apellido.trim() || null,
+        p_sexo: input.sexo,
+        p_telefono: input.telefono.trim() || null,
+        p_email: input.email?.trim() || null,
+        p_nacimiento: input.nacimiento || null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: async (_, { miembroId }) => {
+      if (miembroId) {
+        qc.setQueryData<Miembro[]>(miembrosKeys.all, (lista) => lista?.filter((m) => m.id !== miembroId));
+        qc.setQueryData(miembrosKeys.detail(miembroId), null);
+      }
+      await qc.invalidateQueries();
     },
   });
 }

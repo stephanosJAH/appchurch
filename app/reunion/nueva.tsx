@@ -416,9 +416,13 @@ export default function NuevaReunion() {
   const montoPresencial = aMonto(ofrendaPresencial);
   const montoVirtual = aMonto(ofrendaVirtual);
   const errorMonto = (n: number) => !Number.isFinite(n) || n < 0 ? "Usá un monto como 1500,50" : undefined;
+  // Junior (0055): la ofrenda de las zonas se suma sola a la reunión; acá se
+  // carga solo lo de la reunión y el total la muestra incluida.
+  const ofrendaZonas = esMinisterio ? Number((reunion as { ofrenda_zonas?: number } | null | undefined)?.ofrenda_zonas ?? 0) : 0;
   const ofrendaTotal =
     (Number.isFinite(montoPresencial) ? montoPresencial : 0) +
-    (Number.isFinite(montoVirtual) ? montoVirtual : 0);
+    (Number.isFinite(montoVirtual) ? montoVirtual : 0) +
+    ofrendaZonas;
 
   const onSubmit = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
@@ -721,6 +725,9 @@ export default function NuevaReunion() {
                 Total {formatMoneda(ofrendaTotal)}
               </Text>
             </View>
+            {ofrendaZonas > 0 ? (
+              <Muted className="mb-2">Incluye {formatMoneda(ofrendaZonas)} de las zonas, que se cargan al tomar lista.</Muted>
+            ) : null}
             <View className="flex-row gap-3">
               <View className="flex-1">
                 <Field

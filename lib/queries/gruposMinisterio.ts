@@ -8,8 +8,8 @@ import { EstadoInventario, GrupoMinisterio, ItemInventario } from "../types";
 // eso los hooks reciben `enabled`: sin permiso, la consulta volvería vacía y
 // quedaría cacheada como "no hay nada".
 //
-// Los grupos son la base de las zonas de junior (UPA-7): integrantes con
-// `responsable` (los maestros de la zona). Ver el encabezado de 0050.
+// Las zonas de junior (UPA-7) terminaron en tablas propias (0052,
+// lib/queries/zonas.ts), no colgadas de estos grupos.
 
 export const gruposMinisterioKeys = {
   grupos: (ministerioId: string) => ["ministerios", ministerioId, "grupos"] as const,

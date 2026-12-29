@@ -71,6 +71,7 @@ export default function EditarMinisterio() {
   const [lideres, setLideres] = useState<string[]>([]);
   // Equipo de medios (0046): sus líderes cargan y publican prédicas. Solo admin.
   const [publicaPredicas, setPublicaPredicas] = useState(false);
+  const [tieneZonas, setTieneZonas] = useState(false);
   const [showBaja, setShowBaja] = useState(false);
   const [motivo, setMotivo] = useState("");
 
@@ -86,6 +87,7 @@ export default function EditarMinisterio() {
     setHora(ministerio.hora_inicio ? formatHora(ministerio.hora_inicio) : "");
     setLideres((ministerio.lideres ?? []).map((l) => l.profile_id));
     setPublicaPredicas(ministerio.publica_predicas ?? false);
+    setTieneZonas(ministerio.tiene_zonas ?? false);
     cargado.current = true;
   }, [editingId, ministerio, cargandoLideres]);
 
@@ -148,7 +150,8 @@ export default function EditarMinisterio() {
         // Sin día la hora no se guarda (check `ministerios_hora_con_dia`).
         hora_inicio: dia !== null && horaLimpia ? `${horaLimpia}:00` : null,
         // Un líder no puede cambiarlo (trigger de 0046): ni se manda.
-        ...(isAdmin ? { publica_predicas: publicaPredicas } : {}),
+        // Lo mismo con las zonas (trigger de 0052).
+        ...(isAdmin ? { publica_predicas: publicaPredicas, tiene_zonas: tieneZonas } : {}),
       };
       // La carpeta del bucket lleva el id del ministerio (es lo que autoriza al
       // líder a subir, 0033): al editar se sube antes y va en el mismo guardado;
@@ -351,6 +354,12 @@ export default function EditarMinisterio() {
             description="Para el equipo de medios: sus líderes arman la reunión del domingo (prédica, PDF, link y participantes) y ven los nombres del padrón para tomar asistencia. El acta sigue siendo solo de la administración."
             value={publicaPredicas}
             onValueChange={setPublicaPredicas}
+          />
+          <SwitchField
+            label="Tiene zonas"
+            description="Para junior: el ministerio se divide en clases por edad, cada una con sus maestros, su lista de asistencia y sus premios de fin de año."
+            value={tieneZonas}
+            onValueChange={setTieneZonas}
           />
         </>
       )}

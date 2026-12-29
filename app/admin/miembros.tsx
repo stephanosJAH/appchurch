@@ -1,3 +1,4 @@
+import { MarcaJunior, useMarcaJunior } from "../../components/MarcaJunior";
 import { EstadoVacio, ErrorCarga, SinResultados } from "../../components/EstadoVacio";
 import { SelectorSimple } from "../../components/SelectorSimple";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -11,7 +12,7 @@ import { Avatar, Body, Button, Card, Chip, Field, FondoDegradado, Label, Muted }
 import { urlFotoPerfil } from "../../lib/storage";
 import { colors, fonts } from "../../lib/theme";
 import { Miembro, Sexo } from "../../lib/types";
-import { useMiembros, useUpsertMiembro } from "../../lib/queries/miembros";
+import { useMarcarJunior, useMiembros, useUpsertMiembro } from "../../lib/queries/miembros";
 import { useOpcionesDiscipulado } from "../../lib/queries/opcionesDiscipulado";
 import { useCrearMiembroEnDiscipulado, useParticipacionesPadron } from "../../lib/queries/participaciones";
 import { useMiembrosConCuenta } from "../../lib/queries/profiles";
@@ -53,6 +54,9 @@ export default function AdminMiembros() {
   const { data: conCuenta, isError: errorCuentas, refetch: recargarCuentas } = useMiembrosConCuenta();
   const crear = useCrearMiembroEnDiscipulado();
   const crearSuelto = useUpsertMiembro();
+  const marca = useMarcaJunior();
+  const derivar = useMarcarJunior();
+  const guardando = crear.isPending || crearSuelto.isPending || derivar.isPending;
 
   // Buscador local sobre el padrón ya cargado (mismo patrón que el directorio
   // de "Nosotros"). Acá además busca por teléfono: es el otro dato con el que
@@ -92,14 +96,23 @@ export default function AdminMiembros() {
     setSexo("M");
     setTelefono("");
     setDiscipuladoId(null);
+    marca.marcar(false);
+    marca.elegir(null);
     setShowForm(false);
   };
 
   const [validarNombre, setValidarNombre] = useState(false);
   const guardar = async () => {
     setValidarNombre(true);
-    if (!nombre.trim() || !grupoVigente) return;
+    if (!nombre.trim() || guardando || (!marca.manual && !grupoVigente)) return;
     try {
+      if (marca.manual) {
+        if (!marca.destino) return;
+        await derivar.mutateAsync({ ministerioId: marca.destino.id, nombre, apellido, sexo, telefono });
+        confirmarGuardado("Ficha enviada a Junior");
+        reset();
+        return;
+      }
       if (discipuladoId) {
         // Alta + participación en el grupo elegido (RPC agregar_discipulo).
         await crear.mutateAsync({
@@ -137,13 +150,13 @@ export default function AdminMiembros() {
         headerRight: () => (
           <Button
             size="sm"
-            disabled={crear.isPending || crearSuelto.isPending}
+            disabled={guardando}
             title={showForm ? "Cancelar" : "+ Nuevo"}
             variant={showForm ? "outline" : "primary"}
             onPress={() => {
               Keyboard.dismiss();
               setValidarNombre(false);
-              setShowForm((v) => !v);
+              if (showForm) reset(); else setShowForm(true);
             }}
           />
         ),
@@ -168,22 +181,28 @@ export default function AdminMiembros() {
                   </View>
                 ))}
               </View>
-              <SelectorSimple
-                etiqueta="Discipulado (opcional)"
-                opciones={opciones}
-                valor={discipuladoId}
-                alElegir={setDiscipuladoId}
-                bloqueado={cargandoGrupos || crear.isPending || crearSuelto.isPending}
-              />
-              {cargandoGrupos && <Muted className="mb-3">Cargando discipulados…</Muted>}
-              {errorGrupos && (
-                <View className="mb-3">
-                  <Muted>No se pudieron cargar los discipulados.</Muted>
-                  <Button title="Reintentar" size="sm" variant="outline" onPress={() => recargarGrupos()} />
-                </View>
+              <MarcaJunior marca={marca} bloqueado={guardando} />
+              {!marca.manual && (
+                <>
+                  <SelectorSimple
+                    etiqueta="Discipulado (opcional)"
+                    opciones={opciones}
+                    valor={discipuladoId}
+                    alElegir={setDiscipuladoId}
+                    bloqueado={cargandoGrupos || crear.isPending || crearSuelto.isPending}
+                  />
+                  {cargandoGrupos && <Muted className="mb-3">Cargando discipulados…</Muted>}
+                  {errorGrupos && (
+                    <View className="mb-3">
+                      <Muted>No se pudieron cargar los discipulados.</Muted>
+                      <Button title="Reintentar" size="sm" variant="outline" onPress={() => recargarGrupos()} />
+                    </View>
+                  )}
+                  {!grupoVigente && <Muted className="mb-3 text-danger">Ese grupo ya no está disponible. Elegí otra opción.</Muted>}
+                </>
               )}
-              {!grupoVigente && <Muted className="mb-3 text-danger">Ese grupo ya no está disponible. Elegí otra opción.</Muted>}
-              <Button disabled={!grupoVigente} title="Guardar" onPress={guardar} loading={crear.isPending || crearSuelto.isPending} />
+              <Button disabled={marca.manual ? !marca.destino : !grupoVigente}
+                title={marca.manual ? "Guardar en Junior" : "Guardar"} onPress={guardar} loading={guardando} />
             </Card>
           </Animated.View>
         </ScrollView>
