@@ -298,12 +298,35 @@ insert into zona_alumnos(ministerio_id,zona_id,miembro_id) values (${id(1)},${id
     await db.exec("reset role");
     assert.equal(await one("select autorizado from alumno_imagen where miembro_id=" + id(14)), true);
 
+    // 0065. Hobbies y gustos: mismo corte.
+    await db.exec(fs.readFileSync("supabase/migrations/0065_gustos_alumno.sql", "utf8"));
+    const gustos = (m = 14, texto = "'Fútbol'") => sql("insert into alumno_gustos(ministerio_id,miembro_id,gustos) values (" + id(1) + "," + id(m) + "," + texto + ") on conflict (ministerio_id,miembro_id) do update set gustos=excluded.gustos returning *");
+    await login(10);
+    await gustos(15);
+    await login(11);
+    await gustos(14, "null");
+    assert.equal((await gustos())[0].gustos, 'Fútbol');
+    assert.equal(await cuantos('alumno_gustos'), 1);
+    await denied(() => gustos(15));
+    await assert.rejects(() => gustos(14, "repeat('x',501)"), e => e.code === '23514');
+    await login(12);
+    assert.deepEqual((await sql("select miembro_id from alumno_gustos")).map(f => id(f.miembro_id.slice(-2))), [id(15)]);
+    for (const n of [12, 13, 14, 99]) {
+        await login(n);
+        await denied(() => gustos());
+        if (n !== 12) assert.equal(await cuantos('alumno_gustos'), 0);
+    }
+    await db.exec("reset role;set role anon");
+    await denied(() => sql("select * from alumno_gustos"));
+    await db.exec("reset role");
+
     // Borrar una zona o una persona no choca con los triggers.
     await db.exec("reset role;delete from zonas where id=" + id(3));
     await db.exec("delete from miembros where id=" + id(14));
     assert.equal(await cuantos('zona_inscripciones'), 0);
     assert.equal(await cuantos('alumno_contactos'), 0);
     assert.equal(await cuantos('alumno_imagen'), 0);
+    assert.equal(await one("select count(*) from alumno_gustos where miembro_id=" + id(14)), 0);
     console.log("OK");
 } catch (e) {
     console.error(e.message, e.code, e.where, e.detail, e.stack?.slice(0, 700));

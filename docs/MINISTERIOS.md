@@ -493,7 +493,8 @@ en la ficha del alumno, que el reemplazo no ve.
 
 **Ficha del alumno** (`0057`, UPA-36): `alumno.tsx` muestra edad, cumpleaños,
 antigüedad, última asistencia, asistencia del ciclo, historial de zonas y
-premios (`ficha_alumno_zona`).
+premios (`ficha_alumno_zona`). Solapas: Ficha, Gustos, Alergias y Responsables;
+si hay alergias o cuidados, un aviso en el encabezado se ve en todas.
 
 - **Editar alumno** (0058) cambia nombre, apellido, sexo y fecha de nacimiento
   en la ficha existente del padrón. Solo líderes de Junior, para
@@ -514,10 +515,12 @@ premios (`ficha_alumno_zona`).
   videos y a publicarlos en redes. Mismos lectores y editores que los cuidados.
   **Sin fila = no autorizado**. Guarda el último cambio (quién y cuándo), no un
   historial. La app no guarda ni publica esas fotos.
+- `alumno_gustos` (`0065`): hobbies y actividades que le gustan, texto libre.
+  Mismos lectores y editores que los cuidados. Sin fila o null = sin cargar.
 - Tras la baja nadie los lee; se conservan por si el alumno se reinscribe.
 
 UI: `app/ministerio/zonas.tsx` (lista), `zona.tsx` (alumnos, premios),
-`zona-editar.tsx`, `alumnos.tsx`, `alumno.tsx`, `alumno-editar.tsx`, `alumno-contacto.tsx`, `alumno-cuidados.tsx`, `alumno-nuevo.tsx`, `lista.tsx`,
+`zona-editar.tsx`, `alumnos.tsx`, `alumno.tsx`, `alumno-editar.tsx`, `alumno-contacto.tsx`, `alumno-cuidados.tsx`, `alumno-gustos.tsx`, `alumno-nuevo.tsx`, `lista.tsx`,
 `clases.tsx`, `clase.tsx`, `premio.tsx`; hooks en `lib/queries/zonas.ts`.
 Entrada desde la solapa Inicio del ministerio: «Zonas» y «Alumnos» para líderes y «Tu
 clase» (`mi-clase.tsx`) para un maestro que no lidera.

@@ -202,6 +202,7 @@ function AuthGate() {
       <Stack.Screen name="ministerio/alumno" options={{ title: "Alumno" }} />
       <Stack.Screen name="ministerio/alumno-contacto" options={{ title: "Contacto" }} />
       <Stack.Screen name="ministerio/alumno-cuidados" options={{ title: "Alergias y cuidados" }} />
+      <Stack.Screen name="ministerio/alumno-gustos" options={{ title: "Hobbies y gustos" }} />
       <Stack.Screen name="ministerio/alumno-nuevo" options={{ title: "Agregar alumno" }} />
       <Stack.Screen name="ministerio/lista" options={{ title: "Registro de clase" }} />
       <Stack.Screen name="ministerio/clases" options={{ title: "Clases" }} />

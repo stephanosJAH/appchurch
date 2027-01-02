@@ -132,6 +132,25 @@ export function useImagenAlumno(ministerioId: string, miembroId: string, enabled
   });
 }
 
+// Hobbies y actividades que le gustan (0065). Null = sin cargar.
+export function useGustosAlumno(ministerioId: string, miembroId: string, enabled: boolean) {
+  return useQuery({
+    ...FRESCA,
+    queryKey: [...fichaKeys.alumno(ministerioId, miembroId), "gustos"],
+    enabled,
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await supabase
+        .from("alumno_gustos")
+        .select("gustos")
+        .eq("ministerio_id", ministerioId)
+        .eq("miembro_id", miembroId)
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.gustos as string | null | undefined) ?? null;
+    },
+  });
+}
+
 function sinPermiso(error: { code?: string }) {
   return error.code === "42501"
     ? new Error("Solo el maestro titular de su zona y los líderes pueden cambiar estos datos.")
@@ -161,6 +180,23 @@ export function useEliminarContacto(ministerioId: string, miembroId: string) {
       if (error) throw sinPermiso(error);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: fichaKeys.alumno(ministerioId, miembroId), refetchType: "all" }),
+  });
+}
+
+export function useGuardarGustos(ministerioId: string, miembroId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (gustos: string | null) => {
+      const { error } = await supabase
+        .from("alumno_gustos")
+        .upsert(
+          { gustos, ministerio_id: ministerioId, miembro_id: miembroId },
+          { onConflict: "ministerio_id,miembro_id" }
+        );
+      if (error) throw sinPermiso(error);
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: [...fichaKeys.alumno(ministerioId, miembroId), "gustos"], refetchType: "all" }),
   });
 }
 

@@ -1,11 +1,14 @@
 import { EliminarDuplicadoJunior } from "../../components/EliminarDuplicadoJunior";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
 import { Alert, View } from "react-native";
+import { BarraSolapas } from "../../components/BarraSolapas";
 import { confirmarGuardado } from "../../components/Confirmacion";
 import { Dato } from "../../components/Dato";
 import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
 import { AccionFila, BloqueLista, FilaLista, FilasCargando } from "../../components/FilaLista";
+import { Paneles } from "../../components/Paneles";
 import { Button, Card, Chip, KeyboardScrollView, Label, LinkAction, Muted, Screen, SwitchField, Title } from "../../components/ui";
 import { llamar } from "../../lib/contacto";
 import { calcularEdad, dateToFecha, fechaToDate, formatCumple } from "../../lib/date";
@@ -14,6 +17,7 @@ import {
   useCuidadosAlumno,
   useFichaAlumno,
   useGuardarImagen,
+  useGustosAlumno,
   useImagenAlumno,
 } from "../../lib/queries/fichaAlumno";
 import { useSoyLiderDe } from "../../lib/queries/ministerios";
@@ -32,10 +36,19 @@ import {
 } from "../../lib/queries/zonas";
 import { colors } from "../../lib/theme";
 
-// La ficha de un alumno (0052, 0057, 0064): asistencia del ciclo, historial, contactos,
-// cuidados y uso de imagen, pasarlo a otra zona o darlo de baja. Los contactos y cuidados son
+// La ficha de un alumno (0052, 0057, 0064, 0065): asistencia del ciclo, historial, gustos,
+// contactos, cuidados y uso de imagen, pasarlo a otra zona o darlo de baja. Los contactos y cuidados son
 // reservados (titular de su zona y líderes) y solo se ven acá. El cambio de zona es a mano (decisión de producto): la edad y el
 // rango de cada zona quedan a la vista para decidir. Solo líderes hacen traslados.
+
+const SOLAPAS = [
+  { id: "ficha", titulo: "Ficha" },
+  { id: "gustos", titulo: "Gustos" },
+  { id: "alergias", titulo: "Alergias" },
+  { id: "responsables", titulo: "Responsables" },
+];
+
+const QUIEN_VE = "Lo ven solo el maestro titular de su zona y los líderes del ministerio.";
 
 const fechaConAnio = (iso: string) =>
   fechaToDate(iso).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" });
@@ -64,6 +77,7 @@ export default function AlumnoZona() {
   const zonaId = String(zid);
   const miembroId = String(aid);
   const router = useRouter();
+  const [solapa, setSolapa] = useState(0);
   const { soyLider } = useSoyLiderDe(ministerioId);
   const permiso = usePermisoZonas(ministerioId, soyLider);
   const gestiona = permiso.gestiona(zonaId);
@@ -76,6 +90,7 @@ export default function AlumnoZona() {
   const qFicha = useFichaAlumno(ministerioId, miembroId, gestiona);
   const qContactos = useContactosAlumno(ministerioId, miembroId, gestiona);
   const qCuidados = useCuidadosAlumno(ministerioId, miembroId, gestiona);
+  const qGustos = useGustosAlumno(ministerioId, miembroId, gestiona);
   const qImagen = useImagenAlumno(ministerioId, miembroId, gestiona);
   const guardarImagen = useGuardarImagen(ministerioId, miembroId);
   const ficha = qFicha.data;
@@ -129,7 +144,7 @@ export default function AlumnoZona() {
   const onQuitar = () =>
     Alert.alert(
       "Dar de baja de la clase",
-      `¿Sacar a ${nombre} de ${zona?.nombre ?? "la zona"}? Su ficha de Junior, su asistencia, sus contactos, sus cuidados y su autorización de imagen se conservan por si vuelve.`,
+      `¿Sacar a ${nombre} de ${zona?.nombre ?? "la zona"}? Su ficha de Junior, su asistencia, sus gustos, sus contactos, sus cuidados y su autorización de imagen se conservan por si vuelve.`,
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -170,7 +185,7 @@ export default function AlumnoZona() {
   return (
     <KeyboardScrollView contentContainerStyle={{ paddingTop: 20 }}>
       <Stack.Screen options={{ title: "Alumno" }} />
-      <View className="mb-6 px-1">
+      <View className="px-1">
         <Title>{nombre}</Title>
         <Muted className="mt-1">
           {edad != null ? `${edad} ${edad === 1 ? "año" : "años"}` : "Sin fecha de nacimiento"} · {zona.nombre}
@@ -179,6 +194,12 @@ export default function AlumnoZona() {
         {fueraDeRango(zona, edad) ? (
           <View className="mt-2">
             <Chip tone="gold">Fuera del rango de su zona</Chip>
+          </View>
+        ) : null}
+        {/* A la vista en todas las solapas: no puede depender de abrir «Alergias». */}
+        {cuidados?.alergias || cuidados?.cuidados ? (
+          <View className="mt-2">
+            <Chip tone="danger">{cuidados.alergias ? "Tiene alergias" : "Necesita cuidados"}</Chip>
           </View>
         ) : null}
         {permiso.esLider && (
@@ -192,217 +213,269 @@ export default function AlumnoZona() {
         )}
       </View>
 
-      {qFicha.isError ? (
-        <ErrorCarga reintentar={() => void qFicha.refetch()} />
-      ) : !ficha ? (
-        <FilasCargando filas={3} avatar={false} />
-      ) : (
-        <>
-          <View className="flex-row gap-2">
-            <Dato valor={ficha.presentes} titulo="Presentes" detalle={`Ciclo ${cicloActual()}`} />
-            <Dato valor={ficha.ausentes} titulo="Ausentes" detalle={`Ciclo ${cicloActual()}`} />
-            <Dato
-              valor={clases ? Math.round((ficha.presentes * 100) / clases) : null}
-              formato="porcentaje"
-              titulo="Asistencia"
-              detalle={clases ? `${clases} ${clases === 1 ? "clase" : "clases"}` : "Sin clases"}
-            />
-          </View>
-          <Muted className="mb-6 mt-2 px-1">Cuenta solo las clases con lista desde que está inscripto.</Muted>
-
-          <BloqueLista>
-            <FilaLista
-              primero
-              titulo="Cumpleaños"
-              detalle={formatCumple(persona.fecha_nacimiento) ?? "Sin fecha de nacimiento"}
-            />
-            <FilaLista
-              titulo="Antigüedad"
-              detalle={ficha.desde ? `${antiguedad(ficha.desde)} · desde el ${fechaConAnio(ficha.desde)}` : "Sin registro"}
-            />
-            <FilaLista
-              titulo="Última asistencia"
-              detalle={ficha.ultima_asistencia ? fechaConAnio(ficha.ultima_asistencia) : "Todavía no asistió"}
-            />
-          </BloqueLista>
-        </>
-      )}
-
-      <View className="mb-2 mt-6 px-1">
-        <Label>Alergias y cuidados</Label>
-      </View>
-      {qCuidados.isError ? (
-        <ErrorCarga reintentar={() => void qCuidados.refetch()} />
-      ) : qCuidados.isPending ? (
-        <FilasCargando filas={1} avatar={false} />
-      ) : (
-        <BloqueLista>
-          <FilaLista
-            primero
-            inicio={<Ionicons name="medkit-outline" size={20} color={cuidados?.alergias ? colors.error : colors.primary} />}
-            titulo={!cuidados ? "Sin cargar" : cuidados.alergias || cuidados.cuidados ? "Tener en cuenta" : "Sin alergias ni cuidados informados"}
-            // Texto completo, sin recorte: es información de salud.
-            detalle={
-              <View className="mt-0.5">
-                {!cuidados ? <Muted>Preguntale a la familia y cargalo acá.</Muted> : null}
-                {cuidados?.alergias ? <Muted>Alergias: {cuidados.alergias}</Muted> : null}
-                {cuidados?.cuidados ? <Muted>Cuidados: {cuidados.cuidados}</Muted> : null}
+      <BarraSolapas
+        solapas={SOLAPAS}
+        activa={SOLAPAS[solapa].id}
+        onCambiar={(id) => setSolapa(SOLAPAS.findIndex((s) => s.id === id))}
+      />
+      {/* De borde a borde: <Paneles> mide el ancho de la pantalla. */}
+      <View className="-mx-4">
+        <Paneles index={solapa} onIndexChange={setSolapa} altoVariable>
+          {/* Un hijo por solapa, en el orden de SOLAPAS. */}
+          <View className="px-4 pt-5">
+          {qFicha.isError ? (
+            <ErrorCarga reintentar={() => void qFicha.refetch()} />
+          ) : !ficha ? (
+            <FilasCargando filas={3} avatar={false} />
+          ) : (
+            <>
+              <View className="flex-row gap-2">
+                <Dato valor={ficha.presentes} titulo="Presentes" detalle={`Ciclo ${cicloActual()}`} />
+                <Dato valor={ficha.ausentes} titulo="Ausentes" detalle={`Ciclo ${cicloActual()}`} />
+                <Dato
+                  valor={clases ? Math.round((ficha.presentes * 100) / clases) : null}
+                  formato="porcentaje"
+                  titulo="Asistencia"
+                  detalle={clases ? `${clases} ${clases === 1 ? "clase" : "clases"}` : "Sin clases"}
+                />
               </View>
-            }
-            onPress={() =>
-              router.push({ pathname: "/ministerio/alumno-cuidados", params: { ministerioId, zonaId, miembroId } })
-            }
-            accessibilityHint="Edita las alergias y los cuidados"
-          />
-        </BloqueLista>
-      )}
+              <Muted className="mb-6 mt-2 px-1">Cuenta solo las clases con lista desde que está inscripto.</Muted>
 
-      <View className="mb-2 mt-6 px-1">
-        <Label>Uso de imagen</Label>
-      </View>
-      {qImagen.isError ? (
-        <ErrorCarga reintentar={() => void qImagen.refetch()} />
-      ) : qImagen.isPending ? (
-        <FilasCargando filas={1} avatar={false} />
-      ) : (
-        <Card className="px-4 pb-0 pt-3.5">
-          <SwitchField
-            label="Autoriza fotos y videos"
-            description={[
-              "Para sacarle fotos y videos y publicarlos en redes o videos de la iglesia.",
-              qImagen.data
-                ? `${qImagen.data.autorizado ? "Autorizado" : "No autorizado"} desde el ${fechaConAnio(dateToFecha(new Date(qImagen.data.updated_at)))}.`
-                : "Todavía sin autorización de la familia.",
-            ].join(" ")}
-            value={guardarImagen.isPending ? guardarImagen.variables : qImagen.data?.autorizado ?? false}
-            onValueChange={onImagen}
-            disabled={guardarImagen.isPending}
-          />
-        </Card>
-      )}
+              <BloqueLista>
+                <FilaLista
+                  primero
+                  titulo="Cumpleaños"
+                  detalle={formatCumple(persona.fecha_nacimiento) ?? "Sin fecha de nacimiento"}
+                />
+                <FilaLista
+                  titulo="Antigüedad"
+                  detalle={ficha.desde ? `${antiguedad(ficha.desde)} · desde el ${fechaConAnio(ficha.desde)}` : "Sin registro"}
+                />
+                <FilaLista
+                  titulo="Última asistencia"
+                  detalle={ficha.ultima_asistencia ? fechaConAnio(ficha.ultima_asistencia) : "Todavía no asistió"}
+                />
+              </BloqueLista>
+            </>
+          )}
 
-      <View className="mb-2 mt-6 flex-row items-center justify-between px-1">
-        <Label>Responsables y contactos</Label>
-        <LinkAction
-          title="Agregar"
-          onPress={() =>
-            router.push({ pathname: "/ministerio/alumno-contacto", params: { ministerioId, zonaId, miembroId } })
-          }
-        />
-      </View>
-      {qContactos.isError ? (
-        <ErrorCarga reintentar={() => void qContactos.refetch()} />
-      ) : qContactos.isPending ? (
-        <FilasCargando filas={2} avatar={false} />
-      ) : qContactos.data.length === 0 ? (
-        <Muted className="px-1">Todavía no hay responsables, contacto de emergencia ni autorizados a retirar.</Muted>
-      ) : (
-        <BloqueLista>
-          {qContactos.data.map((c, i) => (
-            <FilaLista
-              key={c.id}
-              primero={i === 0}
-              titulo={c.nombre}
-              detalle={[c.vinculo, c.telefono].filter(Boolean).join(" · ") || undefined}
-              pie={
-                <View className="mt-1.5 flex-row flex-wrap gap-1.5">
-                  {c.es_responsable ? <Chip>Responsable</Chip> : null}
-                  {c.es_emergencia ? <Chip tone="danger">Emergencia</Chip> : null}
-                  {c.puede_retirar ? <Chip tone="success">Puede retirar</Chip> : null}
-                </View>
-              }
-              onPress={() =>
-                router.push({
-                  pathname: "/ministerio/alumno-contacto",
-                  params: { ministerioId, zonaId, miembroId, id: c.id },
-                })
-              }
-              accessibilityHint="Edita el contacto"
-              fin={
-                c.telefono ? (
-                  <AccionFila icono="call-outline" etiqueta={`Llamar a ${c.nombre}`} onPress={() => llamar(c.telefono!)} />
-                ) : undefined
-              }
-            />
-          ))}
-        </BloqueLista>
-      )}
-      <Muted className="mt-2 px-1">
-        Los contactos, los cuidados y el uso de imagen los ven solo el maestro titular de su zona y los líderes del ministerio.
-      </Muted>
-
-      {ficha ? (
-        <>
           <View className="mb-2 mt-6 px-1">
-            <Label>Historial de zonas</Label>
+            <Label>Uso de imagen</Label>
           </View>
-          <BloqueLista>
-            {ficha.zonas.map((z, i) => (
-              <FilaLista
-                key={z.id}
-                primero={i === 0}
-                titulo={z.zona}
-                detalle={z.hasta ? `${fechaConAnio(z.desde)} – ${fechaConAnio(z.hasta)}` : `Desde el ${fechaConAnio(z.desde)}`}
+          {qImagen.isError ? (
+            <ErrorCarga reintentar={() => void qImagen.refetch()} />
+          ) : qImagen.isPending ? (
+            <FilasCargando filas={1} avatar={false} />
+          ) : (
+            <Card className="px-4 pb-0 pt-3.5">
+              <SwitchField
+                label="Autoriza fotos y videos"
+                description={[
+                  "Para sacarle fotos y videos y publicarlos en redes o videos de la iglesia.",
+                  qImagen.data
+                    ? `${qImagen.data.autorizado ? "Autorizado" : "No autorizado"} desde el ${fechaConAnio(dateToFecha(new Date(qImagen.data.updated_at)))}.`
+                    : "Todavía sin autorización de la familia.",
+                ].join(" ")}
+                value={guardarImagen.isPending ? guardarImagen.variables : qImagen.data?.autorizado ?? false}
+                onValueChange={onImagen}
+                disabled={guardarImagen.isPending}
               />
-            ))}
-          </BloqueLista>
+            </Card>
+          )}
+          <Muted className="mt-2 px-1">{QUIEN_VE}</Muted>
 
-          <View className="mb-2 mt-6 px-1">
-            <Label>Premios</Label>
+          {ficha ? (
+            <>
+              <View className="mb-2 mt-6 px-1">
+                <Label>Historial de zonas</Label>
+              </View>
+              <BloqueLista>
+                {ficha.zonas.map((z, i) => (
+                  <FilaLista
+                    key={z.id}
+                    primero={i === 0}
+                    titulo={z.zona}
+                    detalle={z.hasta ? `${fechaConAnio(z.desde)} – ${fechaConAnio(z.hasta)}` : `Desde el ${fechaConAnio(z.desde)}`}
+                  />
+                ))}
+              </BloqueLista>
+
+              <View className="mb-2 mt-6 px-1">
+                <Label>Premios</Label>
+              </View>
+              {ficha.premios.length === 0 ? (
+                <Muted className="px-1">Todavía no recibió premios.</Muted>
+              ) : (
+                <BloqueLista>
+                  {ficha.premios.map((p, i) => (
+                    <FilaLista
+                      key={`${p.anio}-${p.tipo}-${p.zona}`}
+                      primero={i === 0}
+                      inicio={<Ionicons name="trophy-outline" size={20} color={colors.tertiary} />}
+                      titulo={PREMIOS.find((x) => x.tipo === p.tipo)?.titulo ?? "Premio"}
+                      detalle={`${p.anio} · ${p.zona}`}
+                    />
+                  ))}
+                </BloqueLista>
+              )}
+            </>
+          ) : null}
+
+          {/* Es una acción, no un dato de la ficha: va en dorado para no confundirla
+              con las listas de arriba. */}
+          <Card className="mt-10 px-4 pb-1 pt-4" style={{ backgroundColor: colors.tertiaryContainer }}>
+            <View className="flex-row items-center gap-3 pb-3">
+              <Ionicons name="swap-horizontal" size={24} color={colors.onTertiaryContainer} />
+              <View className="flex-1">
+                <Title>Pasar a otra zona</Title>
+                <Muted className="mt-0.5" style={{ color: colors.onTertiaryContainer }}>
+                  {!permiso.esLider
+                    ? `Hoy está en ${zona.nombre}. Pedile a un líder del ministerio que lo pase de zona.`
+                    : otras.length === 0
+                      ? `Hoy está en ${zona.nombre}. No hay otras zonas activas.`
+                      : `Hoy está en ${zona.nombre}. Elegí la zona nueva; te pedimos confirmación antes de pasarlo.`}
+                </Muted>
+              </View>
+            </View>
+            {otras.map((z) => {
+              const corresponde = edad != null && (z.edad_desde != null || z.edad_hasta != null) && !fueraDeRango(z, edad);
+              return (
+                <FilaLista
+                  key={z.id}
+                  titulo={z.nombre}
+                  detalle={rangoZona(z) || undefined}
+                  pie={
+                    corresponde ? (
+                      <View className="mt-1.5">
+                        <Chip>Le corresponde por edad</Chip>
+                      </View>
+                    ) : undefined
+                  }
+                  onPress={() => onMover(z.id, z.nombre)}
+                  accessibilityHint={`Pasa a ${nombre} a ${z.nombre}`}
+                />
+              );
+            })}
+          </Card>
+
+          <View className="mt-8">
+            <Button title="Dar de baja de la clase" variant="danger" onPress={onQuitar} loading={quitar.isPending} />
           </View>
-          {ficha.premios.length === 0 ? (
-            <Muted className="px-1">Todavía no recibió premios.</Muted>
+          {permiso.esLider && (edad == null || edad < 13) && (
+            <View className="mt-4">
+              <EliminarDuplicadoJunior ministerioId={ministerioId} miembroId={miembroId}
+                nombre={nombre} alEliminar={() => router.back()} />
+            </View>
+          )}
+          </View>
+          <View className="px-4">
+          <View className="mb-2 mt-6 px-1">
+            <Label>Hobbies y gustos</Label>
+          </View>
+          {qGustos.isError ? (
+            <ErrorCarga reintentar={() => void qGustos.refetch()} />
+          ) : qGustos.isPending ? (
+            <FilasCargando filas={1} avatar={false} />
           ) : (
             <BloqueLista>
-              {ficha.premios.map((p, i) => (
+              <FilaLista
+                primero
+                inicio={<Ionicons name="happy-outline" size={20} color={colors.primary} />}
+                titulo={qGustos.data ? "Le gusta" : "Sin cargar"}
+                detalle={
+                  <Muted className="mt-0.5">{qGustos.data ?? "Preguntale qué hobby o actividad le gusta y cargalo acá."}</Muted>
+                }
+                onPress={() =>
+                  router.push({ pathname: "/ministerio/alumno-gustos", params: { ministerioId, zonaId, miembroId } })
+                }
+                accessibilityHint="Edita los hobbies y las actividades que le gustan"
+              />
+            </BloqueLista>
+          )}
+          <Muted className="mt-2 px-1">{QUIEN_VE}</Muted>
+          </View>
+          <View className="px-4">
+          <View className="mb-2 mt-6 px-1">
+            <Label>Alergias y cuidados</Label>
+          </View>
+          {qCuidados.isError ? (
+            <ErrorCarga reintentar={() => void qCuidados.refetch()} />
+          ) : qCuidados.isPending ? (
+            <FilasCargando filas={1} avatar={false} />
+          ) : (
+            <BloqueLista>
+              <FilaLista
+                primero
+                inicio={<Ionicons name="medkit-outline" size={20} color={cuidados?.alergias ? colors.error : colors.primary} />}
+                titulo={!cuidados ? "Sin cargar" : cuidados.alergias || cuidados.cuidados ? "Tener en cuenta" : "Sin alergias ni cuidados informados"}
+                // Texto completo, sin recorte: es información de salud.
+                detalle={
+                  <View className="mt-0.5">
+                    {!cuidados ? <Muted>Preguntale a la familia y cargalo acá.</Muted> : null}
+                    {cuidados?.alergias ? <Muted>Alergias: {cuidados.alergias}</Muted> : null}
+                    {cuidados?.cuidados ? <Muted>Cuidados: {cuidados.cuidados}</Muted> : null}
+                  </View>
+                }
+                onPress={() =>
+                  router.push({ pathname: "/ministerio/alumno-cuidados", params: { ministerioId, zonaId, miembroId } })
+                }
+                accessibilityHint="Edita las alergias y los cuidados"
+              />
+            </BloqueLista>
+          )}
+          <Muted className="mt-2 px-1">{QUIEN_VE}</Muted>
+          </View>
+          <View className="px-4">
+          <View className="mb-2 mt-6 flex-row items-center justify-between px-1">
+            <Label>Responsables y contactos</Label>
+            <LinkAction
+              title="Agregar"
+              onPress={() =>
+                router.push({ pathname: "/ministerio/alumno-contacto", params: { ministerioId, zonaId, miembroId } })
+              }
+            />
+          </View>
+          {qContactos.isError ? (
+            <ErrorCarga reintentar={() => void qContactos.refetch()} />
+          ) : qContactos.isPending ? (
+            <FilasCargando filas={2} avatar={false} />
+          ) : qContactos.data.length === 0 ? (
+            <Muted className="px-1">Todavía no hay responsables, contacto de emergencia ni autorizados a retirar.</Muted>
+          ) : (
+            <BloqueLista>
+              {qContactos.data.map((c, i) => (
                 <FilaLista
-                  key={`${p.anio}-${p.tipo}-${p.zona}`}
+                  key={c.id}
                   primero={i === 0}
-                  inicio={<Ionicons name="trophy-outline" size={20} color={colors.tertiary} />}
-                  titulo={PREMIOS.find((x) => x.tipo === p.tipo)?.titulo ?? "Premio"}
-                  detalle={`${p.anio} · ${p.zona}`}
+                  titulo={c.nombre}
+                  detalle={[c.vinculo, c.telefono].filter(Boolean).join(" · ") || undefined}
+                  pie={
+                    <View className="mt-1.5 flex-row flex-wrap gap-1.5">
+                      {c.es_responsable ? <Chip>Responsable</Chip> : null}
+                      {c.es_emergencia ? <Chip tone="danger">Emergencia</Chip> : null}
+                      {c.puede_retirar ? <Chip tone="success">Puede retirar</Chip> : null}
+                    </View>
+                  }
+                  onPress={() =>
+                    router.push({
+                      pathname: "/ministerio/alumno-contacto",
+                      params: { ministerioId, zonaId, miembroId, id: c.id },
+                    })
+                  }
+                  accessibilityHint="Edita el contacto"
+                  fin={
+                    c.telefono ? (
+                      <AccionFila icono="call-outline" etiqueta={`Llamar a ${c.nombre}`} onPress={() => llamar(c.telefono!)} />
+                    ) : undefined
+                  }
                 />
               ))}
             </BloqueLista>
           )}
-        </>
-      ) : null}
-
-      <View className="mb-2 mt-6 px-1">
-        <Label>Pasar a otra zona</Label>
+          <Muted className="mt-2 px-1">{QUIEN_VE}</Muted>
+          </View>
+        </Paneles>
       </View>
-      {otras.length === 0 ? (
-        <Muted className="px-1">
-          {permiso.esLider ? "No hay otras zonas activas." : "Pedile a un líder del ministerio que lo pase de zona."}
-        </Muted>
-      ) : (
-        <BloqueLista>
-          {otras.map((z, i) => {
-            const corresponde = edad != null && (z.edad_desde != null || z.edad_hasta != null) && !fueraDeRango(z, edad);
-            return (
-              <FilaLista
-                key={z.id}
-                primero={i === 0}
-                inicio={<Ionicons name="swap-horizontal" size={20} color={colors.primary} />}
-                titulo={z.nombre}
-                detalle={[rangoZona(z), corresponde ? "Le corresponde por edad" : ""].filter(Boolean).join(" · ") || undefined}
-                onPress={() => onMover(z.id, z.nombre)}
-                accessibilityHint={`Pasa a ${nombre} a ${z.nombre}`}
-              />
-            );
-          })}
-        </BloqueLista>
-      )}
-
-      <View className="mt-8">
-        <Button title="Dar de baja de la clase" variant="danger" onPress={onQuitar} loading={quitar.isPending} />
-      </View>
-      {permiso.esLider && (edad == null || edad < 13) && (
-        <View className="mt-4">
-          <EliminarDuplicadoJunior ministerioId={ministerioId} miembroId={miembroId}
-            nombre={nombre} alEliminar={() => router.back()} />
-        </View>
-      )}
     </KeyboardScrollView>
   );
 }
