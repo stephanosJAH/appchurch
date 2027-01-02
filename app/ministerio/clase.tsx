@@ -11,8 +11,8 @@ import { useMinisterio, useSoyLiderDe } from "../../lib/queries/ministerios";
 import { hoyJunior, nombrePersona, useClases, usePermisoZonas, usePersonasZonas, useZonas } from "../../lib/queries/zonas";
 
 // Un domingo de clases (0055): la reunión del ministerio —la de los maestros,
-// que trae el tema y las notas que dan todas las zonas— y la lista y la
-// ofrenda de cada zona. El contenido se edita en la reunión (solo líderes);
+// que trae el tema y el contenido que dan todas las zonas— y la lista y la
+// ofrenda de cada zona. Las notas internas (0063) llegan solo a los líderes. El contenido se edita en la reunión (solo líderes);
 // desde acá cada maestro abre la lista de su zona, o de la que cubra.
 
 export default function ClaseDetalle() {
@@ -76,12 +76,28 @@ export default function ClaseDetalle() {
       <Card className="mb-2">
         <Muted>Tema</Muted>
         <Body className="mt-0.5">{clase.tema || "Sin tema cargado"}</Body>
-        {clase.notas && !estaVacio(clase.notas) ? (
+        {clase.contenido && !estaVacio(clase.contenido) ? (
           <View className="mt-3">
-            <RichTextView descripcion={clase.notas} />
+            <RichTextView descripcion={clase.contenido} />
           </View>
         ) : null}
       </Card>
+      {permiso.esLider && clase.notas && !estaVacio(clase.notas) ? (
+        <>
+          <Card className="mb-2 mt-2">
+            <Muted>Notas internas</Muted>
+            <View className="mt-1">
+              <RichTextView descripcion={clase.notas} />
+            </View>
+          </Card>
+          <Muted className="mb-2 px-1">
+            Solo las ven los líderes y administración.
+            {activo && (!clase.contenido || estaVacio(clase.contenido))
+              ? " Si son el contenido de la clase, revisalas y pasalas desde «Editar la reunión»."
+              : ""}
+          </Muted>
+        </>
+      ) : null}
       {permiso.esLider && activo ? (
         <View className="mb-2 mt-2">
           <Button

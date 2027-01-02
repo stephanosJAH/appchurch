@@ -390,7 +390,7 @@ está en **una sola zona**, y el maestro **tiene permisos** sobre su zona.
 | `zonas` | Nombre, rango de edad **informativo** (`edad_desde`/`edad_hasta`), `activa` (baja lógica) |
 | `zona_maestros` | Maestros **por año** (`anio`, `0053`); FK compuesta contra el roster. Quien sale del roster deja de ser maestro del año en curso y los siguientes (trigger) |
 | `zona_alumnos` | Fichas del padrón; `primary key (ministerio_id, miembro_id)` = una zona por ministerio. Baja = delete |
-| `reuniones_ministerio` | **El domingo es la reunión del ministerio** (la de maestros antes de la clase): su `tema` y `notas` son lo que dan todas las zonas. `ofrenda_zonas` (`0055`) suma lo de las zonas |
+| `reuniones_ministerio` | **El domingo es la reunión del ministerio** (la de maestros antes de la clase): su `tema` y `contenido` son lo que dan todas las zonas; `notas` es interno (`0063`). `ofrenda_zonas` (`0055`) suma lo de las zonas |
 | `clase_zonas` | «Se tomó lista en esta zona para esta reunión» (`reunion_id`), con la **ofrenda de esa zona** (null = no se cargó). De ahí cuelgan `asistencias_clase` y `clase_zona_maestros` (quién dio la clase) |
 | `premios_zona` | Mejor alumno y mejor compañero, uno de cada uno por zona y año |
 
@@ -421,15 +421,30 @@ activo y con zonas):
 **El domingo** (`0055`, decisión de producto del 2026-12-28): antes de la
 clase los maestros se reúnen, tratan el tema y cómo lo da cada zona, y se toma
 lista. Esa es una **reunión del ministerio** como cualquier otra: la registra
-un líder con `reunion/nueva.tsx` (`registrar_reunion_ministerio`, sin
-cambios), y su tema y notas son el contenido de todas las zonas. **Recién con
+un líder con `reunion/nueva.tsx` (`registrar_reunion_zonas`, que envuelve a
+`registrar_reunion_ministerio`), y su tema y contenido son los de todas las zonas. **Recién con
 la reunión creada** cada zona toma su lista para ella (`registrar_lista_zona`,
 que exige la reunión del mismo ministerio). El payload es el estado final **de
 esa zona**, así las listas simultáneas no se pisan; mismas mecánicas que
 `0023`, pero **no es espejo** de `registrar_reunion*`. `0052` tenía una tabla
 propia de clases (`clases_ministerio`); se eliminó en `0055`. Los maestros no
-leen `reuniones_ministerio` (RLS de `0032`): el tema y las notas les llegan por
-`reuniones_de_zonas()`, sin la ofrenda.
+leen `reuniones_ministerio` (RLS de `0032`): el tema y el contenido les llegan por
+`reuniones_de_zonas()`, sin la ofrenda ni las notas internas.
+
+**Contenido y notas internas** (`0063`, UPA-34): quién ve cada campo. El
+formulario lo indica debajo de cada uno.
+
+| Campo | Lo ven |
+|---|---|
+| `reuniones_ministerio.tema` | Todos los integrantes del ministerio |
+| `reuniones_ministerio.contenido` | Maestros de todas las zonas, el reemplazo de hoy, líderes y administración |
+| `reuniones_ministerio.notas` | Líderes del ministerio y administración |
+| `clase_zonas.notas` | Titulares de esa zona, su reemplazo ese día y líderes de Junior |
+
+Antes de `0063` los maestros recibían `notas`. **Esas notas no se copiaron a
+`contenido`**: quedan internas hasta que un líder edite la reunión, las revise
+y use «Pasar a contenido». `supabase/tests/upa34.mjs` recorre como maestro,
+reemplazo e integrante las RPC y tablas que devuelven alumnos o notas.
 
 **Ofrenda** (`0054`, `0055`): cada zona junta la suya y **se suma a la de la reunión** (`0054` la dejaba como libro aparte; `0055` la suma). Un solo
 monto por zona (sin desglose presencial/virtual), cargado al tomar lista. Un

@@ -26,7 +26,7 @@ import {
 import { colors } from "../../lib/theme";
 
 // Registro de clase de una zona: lista, quién la dio, ofrenda y notas de cómo
-// fue (0062). Las notas son de la zona; el tema y las notas para todas están en
+// fue (0062). Las notas son de la zona; el tema y el contenido para todas están en
 // la reunión. Cuelga de la reunión del domingo (0055). Primero los
 // maestros se reúnen y un líder registra esa reunión (tema + asistentes); la
 // lista de cada zona cuelga de ella, con la ofrenda de la zona, que se suma a

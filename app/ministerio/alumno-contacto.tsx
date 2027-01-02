@@ -159,7 +159,7 @@ export default function ContactoAlumno() {
       {validar && faltaRol ? (
         <Muted className="mb-2 px-1" style={{ color: colors.error }}>Elegí al menos una opción.</Muted>
       ) : null}
-      <Muted className="px-1">Lo ven el maestro titular de su zona, los líderes del ministerio.</Muted>
+      <Muted className="px-1">Lo ven solo el maestro titular de su zona y los líderes del ministerio.</Muted>
       <View className="mt-6">
         <Button title="Guardar" onPress={onGuardar} loading={guardar.isPending} />
       </View>

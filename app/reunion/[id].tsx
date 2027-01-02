@@ -155,6 +155,7 @@ export default function ReunionDetalle() {
 
   const ministerioId = min.data?.ministerio_id ?? "";
   const { data: ministerio } = useMinisterio(esMinisterio ? ministerioId : "");
+  const conZonas = esMinisterio && ministerio?.tiene_zonas === true;
   const { soyLider } = useSoyLiderDe(esMinisterio ? ministerioId : undefined);
   // Las asistencias de ministerio no traen el nombre embebido: la RLS de
   // `miembros` no deja al líder leer el padrón. Se resuelven contra el roster,
@@ -331,10 +332,22 @@ export default function ReunionDetalle() {
               </View>
             ) : null}
 
+            {/* Junior (0063): lo que ven los maestros, aparte de las notas internas. */}
+            {"contenido" in reunion && reunion.contenido ? (
+              <View className="mt-6">
+                <View className="mb-2 px-1">
+                  <Label>Contenido de la clase</Label>
+                </View>
+                <Card>
+                  <RichTextView descripcion={reunion.contenido} />
+                </Card>
+              </View>
+            ) : null}
+
             {reunion.notas ? (
               <View className="mt-6">
                 <View className="mb-2 px-1">
-                  <Label>Notas</Label>
+                  <Label>{conZonas ? "Notas internas" : "Notas"}</Label>
                 </View>
                 <Card>
                   <RichTextView descripcion={reunion.notas} />

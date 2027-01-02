@@ -4,7 +4,7 @@ import { Alert, View } from "react-native";
 import { confirmarGuardado } from "../../components/Confirmacion";
 import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
 import { FilasCargando } from "../../components/FilaLista";
-import { NacimientoYSexoAlumno } from "../../components/NacimientoYSexoAlumno";
+import { NacimientoYSexoAlumno, QUIEN_VE_ALUMNO } from "../../components/NacimientoYSexoAlumno";
 import { Button, Card, Field, KeyboardScrollView, Muted, Screen } from "../../components/ui";
 import { calcularEdad } from "../../lib/date";
 import { DatosAlumno, InscripcionAlumno, useEdicionAlumno } from "../../lib/queries/fichaAlumno";
@@ -65,6 +65,7 @@ export default function EditarAlumno() {
   return (
     <KeyboardScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 40 }}>
       <Muted className="mb-3 px-1">Los cambios se guardan en la ficha del alumno sin cambiarlo de zona.</Muted>
+      <Muted className="mb-3 px-1">{QUIEN_VE_ALUMNO}</Muted>
       <Card>
         <Field label="Nombre" value={alumno.nombre} autoCapitalize="words"
           onChangeText={(nombre) => cambiar({ nombre })}

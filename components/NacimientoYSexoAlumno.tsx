@@ -8,6 +8,11 @@ import { Sexo } from "../lib/types";
 import { Pulsable } from "./Movimiento";
 import { Body, Button, Label, LinkAction, Muted } from "./ui";
 
+// Se muestra al cargar o editar al alumno. Refleja `personas_de_zonas` y la
+// privacidad por edad de 0059: si cambian esos cortes, cambia este texto.
+export const QUIEN_VE_ALUMNO =
+  "El nombre lo ven los líderes, el maestro titular de su zona y quien la cubra ese día. La fecha de nacimiento, solo los líderes y el titular. Desde los 13 años la ficha también aparece en Miembros.";
+
 export function NacimientoYSexoAlumno({ nacimiento, setNacimiento, sexo, setSexo, errorSexo, errorFecha }: {
   nacimiento: string | null;
   setNacimiento: (fecha: string | null) => void;

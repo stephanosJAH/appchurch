@@ -80,7 +80,7 @@ export default function MiClase() {
             onPress={() =>
               router.push({ pathname: "/ministerio/clase", params: { ministerioId, reunionId: clase.id } })
             }
-            accessibilityHint="Abre el tema y las notas de hoy"
+            accessibilityHint="Abre el tema y el contenido de hoy"
           />
         </BloqueLista>
       ) : (

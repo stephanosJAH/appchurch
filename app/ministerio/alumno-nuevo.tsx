@@ -1,4 +1,4 @@
-import { NacimientoYSexoAlumno } from "../../components/NacimientoYSexoAlumno";
+import { NacimientoYSexoAlumno, QUIEN_VE_ALUMNO } from "../../components/NacimientoYSexoAlumno";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
@@ -169,7 +169,8 @@ export default function AlumnoNuevo() {
             }}
             errorSexo={errores.sexo}
           />
-          <Muted className="mb-3 mt-4">
+          <Muted className="mt-4">{QUIEN_VE_ALUMNO}</Muted>
+          <Muted className="mb-3 mt-2">
             Podés completar los contactos desde la ficha del alumno en Junior.
           </Muted>
           <Button title="Agregar alumno" onPress={onCrear} loading={crear.isPending} />

@@ -146,6 +146,9 @@ export default function NuevaReunion() {
   // las dos casillas para no perderlo, pero se avisa que hay que revisarlo.
   const [sinDesglose, setSinDesglose] = useState(false);
   const [notas, setNotas] = useState("");
+  // Junior (0063): lo que ven los maestros va aparte de las notas internas.
+  const [contenido, setContenido] = useState("");
+  const conZonas = esMinisterio && ministerio?.tiene_zonas === true;
   const [presentes, setPresentes] = useState<Record<string, boolean>>({});
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<FiltroAsistencia>("todos");
@@ -201,6 +204,7 @@ export default function NuevaReunion() {
         setSinDesglose(true);
       }
       setNotas(reunion.notas ?? "");
+      setContenido(("contenido" in reunion && reunion.contenido) || "");
       const pres: Record<string, boolean> = {};
       const mods: Record<string, ModalidadMiembro> = {};
       for (const a of reunion.asistencias ?? []) {
@@ -352,6 +356,16 @@ export default function NuevaReunion() {
     setTocado(true);
     setNotas(t);
   };
+  const cambiarContenido = (t: string) => {
+    setTocado(true);
+    setContenido(t);
+  };
+  // Las notas anteriores a 0063 quedaron internas: el líder las revisa en el
+  // editor del contenido antes de guardar y puede dejar algo como interno.
+  const pasarNotasAContenido = () => {
+    cambiarContenido(notas.trim());
+    setNotas("");
+  };
 
   const elegirModalidad = (m: Modalidad) => {
     setTocado(true);
@@ -450,6 +464,11 @@ export default function NuevaReunion() {
       );
       return;
     }
+    // Sin el ministerio no se sabe si lleva contenido: se perdería al guardar.
+    if (esMinisterio && !ministerio) {
+      Alert.alert("Todavía no se cargó el ministerio", "Revisá la conexión y volvé a guardar en un momento.");
+      return;
+    }
     const asistencias: AsistenciaInput[] = roster.map((f) => ({
       miembro_id: f.miembro_id,
       presente: presenteDe(f.miembro_id),
@@ -466,6 +485,7 @@ export default function NuevaReunion() {
           ofrenda_presencial: montoPresencial,
           ofrenda_virtual: montoVirtual,
           notas: estaVacio(notas) ? null : notas.trim(),
+          ...(conZonas ? { contenido: estaVacio(contenido) ? null : contenido.trim() } : {}),
           asistencias,
         });
       } else {
@@ -695,6 +715,20 @@ export default function NuevaReunion() {
               placeholder="Tema dado en la reunión"
               multiline
             />
+            {conZonas && (
+              <>
+                <Muted className="-mt-2 mb-4 px-1">Lo ven todos los integrantes del ministerio.</Muted>
+                <View className="mb-5">
+                  <RichTextEditor
+                    label="Contenido de la clase"
+                    valor={contenido}
+                    onChange={cambiarContenido}
+                    placeholder="Lo que dan todas las zonas (opcional)"
+                    ayuda="Lo ven los maestros de todas las zonas, quien cubra una hoy, los líderes y administración. No nombres a los chicos ni a sus familias."
+                  />
+                </View>
+              </>
+            )}
 
             {!esMinisterio && (
               <>
@@ -773,7 +807,23 @@ export default function NuevaReunion() {
                 discipulado son texto plano, que el editor y RichTextView
                 muestran tal cual. */}
             <View className="mt-5">
-              <RichTextEditor label="Notas" valor={notas} onChange={cambiarNotas} placeholder="Observaciones (opcional)" />
+              <RichTextEditor
+                label={conZonas ? "Notas internas" : "Notas"}
+                valor={notas}
+                onChange={cambiarNotas}
+                placeholder="Observaciones (opcional)"
+                ayuda={conZonas ? "Solo las ven los líderes del ministerio y administración. Los maestros no." : undefined}
+              />
+              {conZonas && editandoId && !estaVacio(notas) && estaVacio(contenido) && (
+                <View className="mt-3">
+                  <Muted className="mb-2 px-1">
+                    ¿Estas notas son el contenido de la clase? Pasalas y revisalas antes de guardar: recién ahí las ven los maestros.
+                  </Muted>
+                  <View className="self-start">
+                    <Button title="Pasar a contenido" icon="arrow-up-outline" variant="outline" size="sm" onPress={pasarNotasAContenido} />
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* La asistencia vive en la otra pestaña: el resumen queda a la vista

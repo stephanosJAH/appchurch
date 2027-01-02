@@ -529,6 +529,8 @@ export type RegistrarReunionMinisterioInput = {
   ofrenda_presencial: number;
   ofrenda_virtual: number;
   notas: string | null;
+  // Solo con zonas (0063): material para los maestros. Sin la clave, no se toca.
+  contenido?: string | null;
   asistencias: AsistenciaInput[];
 };
 
@@ -539,7 +541,7 @@ export function useRegistrarReunionMinisterio() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: RegistrarReunionMinisterioInput): Promise<string> => {
-      const { data, error } = await supabase.rpc("registrar_reunion_ministerio", {
+      const params = {
         p_ministerio_id: input.ministerio_id,
         p_fecha: input.fecha,
         p_tema: input.tema,
@@ -552,7 +554,12 @@ export function useRegistrarReunionMinisterio() {
         p_notas: input.notas,
         p_asistencias: input.asistencias,
         p_reunion_id: input.reunion_id ?? null,
-      });
+      };
+      // `registrar_reunion_zonas` (0063) envuelve a la otra y guarda el contenido.
+      const { data, error } =
+        input.contenido === undefined
+          ? await supabase.rpc("registrar_reunion_ministerio", params)
+          : await supabase.rpc("registrar_reunion_zonas", { ...params, p_contenido: input.contenido });
       if (error) throw error;
       return data as string; // reunion_id
     },

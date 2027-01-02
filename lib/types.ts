@@ -294,13 +294,14 @@ export type CandidatoZona = {
 };
 
 // Un domingo de clases (0055): la reunión del ministerio (la de los maestros,
-// con el tema y las notas que dan todas las zonas) + la lista de cada zona.
-// `ofrenda_total`/`ofrenda_zonas` llegan null para un maestro que no lidera.
+// con el tema y el contenido que dan todas las zonas) + la lista de cada zona.
+// `notas`/`ofrenda_total`/`ofrenda_zonas` llegan null para un maestro que no lidera.
 export type ClaseMinisterio = {
   id: string; // = reuniones_ministerio.id
   fecha: string;
   tema: string | null;
-  notas: string | null; // con marcas (lib/richText.ts)
+  contenido: string | null; // compartido con los maestros (0063), con marcas (lib/richText.ts)
+  notas: string | null; // internas, solo líderes (0063), con marcas
   ofrenda_total: number | null;
   ofrenda_zonas: number | null;
   zonas: {
@@ -401,6 +402,8 @@ export type ReunionMinisterio = {
   // Suma de la ofrenda de las zonas (0055, junior). `ofrenda_total` ya la
   // incluye; presencial y virtual son solo lo que cargó el líder.
   ofrenda_zonas?: number;
+  // Material para los maestros (0063, junior). `notas` es siempre interno.
+  contenido?: string | null;
   notas: string | null;
   registrado_por: string | null;
   created_at: string;

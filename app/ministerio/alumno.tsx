@@ -277,7 +277,7 @@ export default function AlumnoZona() {
         </BloqueLista>
       )}
       <Muted className="mt-2 px-1">
-        Los contactos y cuidados los ven solo el maestro titular de su zona, los líderes del ministerio.
+        Los contactos y cuidados los ven solo el maestro titular de su zona y los líderes del ministerio.
       </Muted>
 
       {ficha ? (

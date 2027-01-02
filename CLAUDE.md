@@ -141,7 +141,8 @@ This depends on **email confirmation being OFF** in the Supabase Auth dashboard
   substitute assignment for that meeting and zone (0056, Buenos Aires time), via
   `registrar_lista_zona`. **The Sunday is a regular `reuniones_ministerio`
   row** (`0055`; the teachers' meeting before class, registered by a leader): its
-  `tema`/`notas` are what every zona teaches, and zona lists hang off its
+  `tema`/`contenido` are what every zona teaches (`notas` is internal: leaders
+  and admin only, never return it to maestros — `0063`), and zona lists hang off its
   `reunion_id` — no list without that meeting. Each zona's own offering
   (`clase_zonas.ofrenda`) is **added to the meeting's**: a trigger keeps
   `ofrenda_zonas` and `ofrenda_total = presencial + virtual + zonas`, so every
