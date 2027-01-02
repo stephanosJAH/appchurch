@@ -270,11 +270,40 @@ insert into zona_alumnos(ministerio_id,zona_id,miembro_id) values (${id(1)},${id
     await db.exec("reset role");
     assert.equal((await sql("select id from miembros where id='"+nuevo+"'")).length,0);
 
+    // 0064. Uso de imagen: mismos lectores que los cuidados; sin fila, no autorizado.
+    await db.exec(fs.readFileSync("supabase/migrations/0064_autorizacion_imagen_junior.sql", "utf8"));
+    const imagen = (valor, m = 14) => sql("insert into alumno_imagen(ministerio_id,miembro_id,autorizado) values (" + id(1) + "," + id(m) + "," + valor + ") on conflict (ministerio_id,miembro_id) do update set autorizado=excluded.autorizado returning *");
+    for (const [n, m] of [[11, 14], [10, 15]]) {
+        await login(n);
+        assert.equal(await cuantos('alumno_imagen'), 0);
+        assert.equal((await imagen(true, m))[0].autorizado, true);
+        const [fila] = await imagen(false, m);
+        assert.equal(fila.autorizado, false);
+        assert.equal(id(fila.actualizado_por.slice(-2)), id(n));
+        await db.exec("reset role;delete from alumno_imagen");
+    }
+    await login(11);
+    await imagen(true);
+    await denied(() => imagen(true, 15));
+    await denied(() => sql("update alumno_imagen set miembro_id=" + id(15)));
+    await denied(() => sql("delete from alumno_imagen"));
+    // Titular de otra zona, reemplazo de hoy, alumno y admin sin asignación.
+    for (const n of [12, 13, 14, 99]) {
+        await login(n);
+        assert.equal(await cuantos('alumno_imagen'), 0);
+        await denied(() => imagen(false));
+    }
+    await db.exec("reset role;set role anon");
+    await denied(() => sql("select * from alumno_imagen"));
+    await db.exec("reset role");
+    assert.equal(await one("select autorizado from alumno_imagen where miembro_id=" + id(14)), true);
+
     // Borrar una zona o una persona no choca con los triggers.
     await db.exec("reset role;delete from zonas where id=" + id(3));
     await db.exec("delete from miembros where id=" + id(14));
     assert.equal(await cuantos('zona_inscripciones'), 0);
     assert.equal(await cuantos('alumno_contactos'), 0);
+    assert.equal(await cuantos('alumno_imagen'), 0);
     console.log("OK");
 } catch (e) {
     console.error(e.message, e.code, e.where, e.detail, e.stack?.slice(0, 700));

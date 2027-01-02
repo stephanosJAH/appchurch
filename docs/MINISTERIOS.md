@@ -510,6 +510,10 @@ premios (`ficha_alumno_zona`).
   reemplazo no los ve. Nunca sumarlos a `personas_de_zonas` ni a un listado.
 - Sin fila en `alumno_cuidados` significa «sin cargar»; con los campos en null,
   que la familia informó que no hay.
+- `alumno_imagen` (`0064`) registra si la familia autoriza a sacarle fotos y
+  videos y a publicarlos en redes. Mismos lectores y editores que los cuidados.
+  **Sin fila = no autorizado**. Guarda el último cambio (quién y cuándo), no un
+  historial. La app no guarda ni publica esas fotos.
 - Tras la baja nadie los lee; se conservan por si el alumno se reinscribe.
 
 UI: `app/ministerio/zonas.tsx` (lista), `zona.tsx` (alumnos, premios),

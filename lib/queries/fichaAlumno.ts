@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
-import { ContactoAlumno, CuidadosAlumno, FichaAlumno, Sexo } from "../types";
+import { ContactoAlumno, CuidadosAlumno, FichaAlumno, ImagenAlumno, Sexo } from "../types";
 
 // Ficha individual de un alumno de junior (0057, UPA-36). Los contactos y
 // cuidados son datos reservados de un menor: se piden de a un alumno y solo
@@ -114,6 +114,24 @@ export function useCuidadosAlumno(ministerioId: string, miembroId: string, enabl
   });
 }
 
+export function useImagenAlumno(ministerioId: string, miembroId: string, enabled: boolean) {
+  return useQuery({
+    ...FRESCA,
+    queryKey: [...fichaKeys.alumno(ministerioId, miembroId), "imagen"],
+    enabled,
+    queryFn: async (): Promise<ImagenAlumno | null> => {
+      const { data, error } = await supabase
+        .from("alumno_imagen")
+        .select("autorizado, updated_at")
+        .eq("ministerio_id", ministerioId)
+        .eq("miembro_id", miembroId)
+        .maybeSingle();
+      if (error) throw error;
+      return data as ImagenAlumno | null;
+    },
+  });
+}
+
 function sinPermiso(error: { code?: string }) {
   return error.code === "42501"
     ? new Error("Solo el maestro titular de su zona y los líderes pueden cambiar estos datos.")
@@ -143,6 +161,23 @@ export function useEliminarContacto(ministerioId: string, miembroId: string) {
       if (error) throw sinPermiso(error);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: fichaKeys.alumno(ministerioId, miembroId), refetchType: "all" }),
+  });
+}
+
+export function useGuardarImagen(ministerioId: string, miembroId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (autorizado: boolean) => {
+      const { error } = await supabase
+        .from("alumno_imagen")
+        .upsert(
+          { autorizado, ministerio_id: ministerioId, miembro_id: miembroId },
+          { onConflict: "ministerio_id,miembro_id" }
+        );
+      if (error) throw sinPermiso(error);
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: [...fichaKeys.alumno(ministerioId, miembroId), "imagen"], refetchType: "all" }),
   });
 }
 

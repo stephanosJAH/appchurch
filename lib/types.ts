@@ -351,6 +351,10 @@ export type ContactoAlumno = {
 // Sin fila, nadie lo preguntó; con los dos campos en null, informaron que no hay.
 export type CuidadosAlumno = { alergias: string | null; cuidados: string | null };
 
+// Permiso de la familia para sacar y publicar fotos y videos (0064). Sin fila,
+// no está autorizado.
+export type ImagenAlumno = { autorizado: boolean; updated_at: string };
+
 export type EstadoInventario = "bueno" | "a_reparar" | "baja";
 
 // Ítem del inventario de un ministerio (0050). Mismos permisos que los grupos.

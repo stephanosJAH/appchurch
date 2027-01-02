@@ -6,10 +6,16 @@ import { confirmarGuardado } from "../../components/Confirmacion";
 import { Dato } from "../../components/Dato";
 import { ErrorCarga, EstadoVacio } from "../../components/EstadoVacio";
 import { AccionFila, BloqueLista, FilaLista, FilasCargando } from "../../components/FilaLista";
-import { Button, Chip, KeyboardScrollView, Label, LinkAction, Muted, Screen, Title } from "../../components/ui";
+import { Button, Card, Chip, KeyboardScrollView, Label, LinkAction, Muted, Screen, SwitchField, Title } from "../../components/ui";
 import { llamar } from "../../lib/contacto";
-import { calcularEdad, fechaToDate, formatCumple } from "../../lib/date";
-import { useContactosAlumno, useCuidadosAlumno, useFichaAlumno } from "../../lib/queries/fichaAlumno";
+import { calcularEdad, dateToFecha, fechaToDate, formatCumple } from "../../lib/date";
+import {
+  useContactosAlumno,
+  useCuidadosAlumno,
+  useFichaAlumno,
+  useGuardarImagen,
+  useImagenAlumno,
+} from "../../lib/queries/fichaAlumno";
 import { useSoyLiderDe } from "../../lib/queries/ministerios";
 import {
   PREMIOS,
@@ -26,8 +32,8 @@ import {
 } from "../../lib/queries/zonas";
 import { colors } from "../../lib/theme";
 
-// La ficha de un alumno (0052, 0057): asistencia del ciclo, historial, contactos
-// y cuidados, pasarlo a otra zona o darlo de baja. Los contactos y cuidados son
+// La ficha de un alumno (0052, 0057, 0064): asistencia del ciclo, historial, contactos,
+// cuidados y uso de imagen, pasarlo a otra zona o darlo de baja. Los contactos y cuidados son
 // reservados (titular de su zona y líderes) y solo se ven acá. El cambio de zona es a mano (decisión de producto): la edad y el
 // rango de cada zona quedan a la vista para decidir. Solo líderes hacen traslados.
 
@@ -70,6 +76,8 @@ export default function AlumnoZona() {
   const qFicha = useFichaAlumno(ministerioId, miembroId, gestiona);
   const qContactos = useContactosAlumno(ministerioId, miembroId, gestiona);
   const qCuidados = useCuidadosAlumno(ministerioId, miembroId, gestiona);
+  const qImagen = useImagenAlumno(ministerioId, miembroId, gestiona);
+  const guardarImagen = useGuardarImagen(ministerioId, miembroId);
   const ficha = qFicha.data;
   const cuidados = qCuidados.data;
   const clases = ficha ? ficha.presentes + ficha.ausentes : 0;
@@ -99,10 +107,29 @@ export default function AlumnoZona() {
       },
     ]);
 
+  const guardarAutorizacion = (autorizado: boolean) =>
+    guardarImagen.mutate(autorizado, {
+      onSuccess: () => confirmarGuardado(autorizado ? "Autorización guardada" : "Autorización retirada"),
+      onError: (e: any) => Alert.alert("No se pudo guardar", e.message ?? "Revisá la conexión y volvé a intentar."),
+    });
+
+  // Habilitar pide confirmación; retirar el permiso, no: es lo que protege al chico.
+  const onImagen = (autorizado: boolean) => {
+    if (!autorizado) return guardarAutorizacion(false);
+    Alert.alert(
+      "Autorizar fotos y videos",
+      `¿La familia de ${nombre} autorizó a sacarle fotos y videos y a publicarlos en redes?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Sí, autorizó", onPress: () => guardarAutorizacion(true) },
+      ]
+    );
+  };
+
   const onQuitar = () =>
     Alert.alert(
       "Dar de baja de la clase",
-      `¿Sacar a ${nombre} de ${zona?.nombre ?? "la zona"}? Su ficha de Junior, su asistencia, sus contactos y sus cuidados se conservan por si vuelve.`,
+      `¿Sacar a ${nombre} de ${zona?.nombre ?? "la zona"}? Su ficha de Junior, su asistencia, sus contactos, sus cuidados y su autorización de imagen se conservan por si vuelve.`,
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -230,6 +257,30 @@ export default function AlumnoZona() {
         </BloqueLista>
       )}
 
+      <View className="mb-2 mt-6 px-1">
+        <Label>Uso de imagen</Label>
+      </View>
+      {qImagen.isError ? (
+        <ErrorCarga reintentar={() => void qImagen.refetch()} />
+      ) : qImagen.isPending ? (
+        <FilasCargando filas={1} avatar={false} />
+      ) : (
+        <Card className="px-4 pb-0 pt-3.5">
+          <SwitchField
+            label="Autoriza fotos y videos"
+            description={[
+              "Para sacarle fotos y videos y publicarlos en redes o videos de la iglesia.",
+              qImagen.data
+                ? `${qImagen.data.autorizado ? "Autorizado" : "No autorizado"} desde el ${fechaConAnio(dateToFecha(new Date(qImagen.data.updated_at)))}.`
+                : "Todavía sin autorización de la familia.",
+            ].join(" ")}
+            value={guardarImagen.isPending ? guardarImagen.variables : qImagen.data?.autorizado ?? false}
+            onValueChange={onImagen}
+            disabled={guardarImagen.isPending}
+          />
+        </Card>
+      )}
+
       <View className="mb-2 mt-6 flex-row items-center justify-between px-1">
         <Label>Responsables y contactos</Label>
         <LinkAction
@@ -277,7 +328,7 @@ export default function AlumnoZona() {
         </BloqueLista>
       )}
       <Muted className="mt-2 px-1">
-        Los contactos y cuidados los ven solo el maestro titular de su zona y los líderes del ministerio.
+        Los contactos, los cuidados y el uso de imagen los ven solo el maestro titular de su zona y los líderes del ministerio.
       </Muted>
 
       {ficha ? (

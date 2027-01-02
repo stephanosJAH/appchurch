@@ -204,7 +204,7 @@ y un líder de ministerio **puede ser `miembro`**. Ver [`MINISTERIOS.md`](./MINI
 | Leer las notas internas de la reunión (`0063`) | ✗ | ✗ | ✓ | ✓ |
 | Sumar o dar de baja alumnos y elegir premios del ciclo | ✗ | Titular de esa zona | ✓ | Solo por asignación |
 | Editar nombre, apellido, sexo y nacimiento en Junior (0058) | ✗ | ✗ | Menores inscriptos sin cuenta | Solo por asignación |
-| Ver y editar la ficha del alumno: contactos, retiro y cuidados (`0057`) | ✗ | Titular de su zona actual (no el reemplazo) | ✓ | Solo por asignación |
+| Ver y editar la ficha del alumno: contactos, retiro, cuidados (`0057`) y uso de imagen (`0064`) | ✗ | Titular de su zona actual (no el reemplazo) | ✓ | Solo por asignación |
 | Autorizar o revocar reemplazos y trasladar alumnos (0056) | ✗ | ✗ | ✓ | Solo por asignación |
 | Registrar la clase de hoy: lista, ofrenda y notas (`0062`) | ✗ | Titular o reemplazo autorizado para esa clase | ✓ | Solo por asignación |
 | Corregir listas, ofrendas, notas o premios históricos | ✗ | ✗ | ✓ | Solo por asignación |
